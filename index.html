@@ -170,7 +170,7 @@ details.opts-box[open] .opts-chev{transform:rotate(180deg)}
 .option:hover:not(:disabled){border-color:#4b679e;background:#1e2b4b}
 .option .letter{flex:0 0 29px;height:29px;border-radius:9px;background:#29395b;display:grid;place-items:center;font-size:12.5px;font-weight:800;color:#cbd5e1}
 .option .opt-body{flex:1;min-width:0;word-break:break-word;padding-top:2px}
-.option .opt-img{margin-top:8px;max-width:100%;max-height:160px;border-radius:9px;display:block;border:1px solid var(--border)}
+.option .opt-img{margin-top:8px;max-width:100%;max-height:160px;border-radius:9px;display:block;border:1px solid var(--border);-webkit-touch-callout:none;user-select:none}
 .option.selected{border-color:var(--accent2);background:#173152}
 .option.selected .letter{background:var(--accent2);color:#061a29}
 .option.correct{border-color:var(--accent);background:rgba(16,185,129,.16);animation:correctPop .28s ease}
@@ -1579,11 +1579,13 @@ function renderQuestion() {
       txt.innerHTML = formatSciHtml(opt.text);
       body.appendChild(txt);
     }
+    let longPressTriggered = false;
     if (opt.image) {
       const optSafeUrl = safeImageUrl(opt.image);
       const im = document.createElement("img");
       im.className = "opt-img";
       im.alt = `Option ${String.fromCharCode(65 + i)}`;
+      im.title = "Tap to select · Long-press to zoom";
       im.decoding = "async";
       im.onerror = () => {
         const err = document.createElement("div");
@@ -1593,7 +1595,25 @@ function renderQuestion() {
       };
       getCachedSrc(optSafeUrl).then(({ src }) => {
         im.src = src;
-        im.onclick = e => { e.stopPropagation(); openLightbox(src); };
+        let lpTimer = null, startX = 0, startY = 0;
+        const cancelLp = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } };
+        im.addEventListener("pointerdown", e => {
+          longPressTriggered = false;
+          startX = e.clientX;
+          startY = e.clientY;
+          cancelLp();
+          lpTimer = setTimeout(() => {
+            longPressTriggered = true;
+            if (navigator.vibrate) { try { navigator.vibrate(20); } catch {} }
+            openLightbox(src);
+          }, 420);
+        });
+        im.addEventListener("pointermove", e => {
+          if (lpTimer && (Math.abs(e.clientX - startX) > 10 || Math.abs(e.clientY - startY) > 10)) cancelLp();
+        });
+        im.addEventListener("pointerup", cancelLp);
+        im.addEventListener("pointercancel", cancelLp);
+        im.addEventListener("contextmenu", e => { e.preventDefault(); cancelLp(); openLightbox(src); });
         im.onload = () => {
           if (!src.startsWith("blob:") && !src.startsWith("data:")) {
             setTimeout(() => cacheInBackground(optSafeUrl), 150);
@@ -1614,7 +1634,10 @@ function renderQuestion() {
     }
 
     b.append(letter, body);
-    b.onclick = () => selectAnswer(i);
+    b.onclick = () => {
+      if (longPressTriggered) { longPressTriggered = false; return; }
+      selectAnswer(i);
+    };
     optWrap.appendChild(b);
   });
 
