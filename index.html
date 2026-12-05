@@ -376,6 +376,10 @@ sub{bottom:-.24em}
 
   <!-- RESULT SCREEN -->
   <section id="resultScreen" class="card hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <button class="secondary small" id="resultBackBtn">← Back</button>
+      <span style="font-size:12px;color:var(--muted);font-weight:700">Quiz Report</span>
+    </div>
     <div class="center">
       <div class="scorebig" id="finalScore"></div>
       <div class="resultline" id="resultLine"></div>
@@ -935,10 +939,25 @@ function openLightbox(url) {
   $("lightboxModal").classList.remove("hidden");
 }
 
-function switchTab(tab) {
+function pushNavState(view, replace = false) {
+  try {
+    const targetHash = view === "saved" ? "#" : "#" + view;
+    if (replace) {
+      history.replaceState({ view }, "", targetHash);
+    } else if (location.hash !== targetHash) {
+      history.pushState({ view }, "", targetHash);
+    }
+  } catch {}
+}
+
+function switchTab(tab, skipPush = false) {
   $("savedPane").classList.toggle("hidden", tab !== "saved");
   $("editorPane").classList.toggle("hidden", tab !== "editor");
   $("historyPane").classList.toggle("hidden", tab !== "history");
+  if (!skipPush) {
+    if (tab === "saved") pushNavState("saved", true);
+    else pushNavState(tab);
+  }
 }
 
 function renderHistoryList() {
@@ -998,6 +1017,8 @@ function openHistoryReport(entry) {
   $("homeScreen").classList.add("hidden");
   $("quizScreen").classList.add("hidden");
   $("resultScreen").classList.remove("hidden");
+  pushNavState("review", true);
+  pushNavState("review");
 
   $("finalScore").textContent = `${entry.score} / ${entry.total}`;
   $("resultLine").textContent = `${entry.pct}% correct · ${mins}m ${secs}s · Attempted ${new Date(entry.date).toLocaleString()}`;
@@ -1344,6 +1365,7 @@ function startQuiz(rawQuestions, title, category = "", savedId = null, initialBo
   $("resultScreen").classList.add("hidden");
   $("quizScreen").classList.remove("hidden");
   $("resumeBanner").classList.add("hidden");
+  pushNavState("quiz");
 
   if (timerSecondsLeft > 0) startTimer();
   else $("timerBadge").classList.add("hidden");
@@ -1581,6 +1603,7 @@ function finishQuiz() {
   clearActiveSession();
   $("quizScreen").classList.add("hidden");
   $("resultScreen").classList.remove("hidden");
+  pushNavState("review", true);
 
   let score = 0;
   let attended = 0;
@@ -1921,11 +1944,26 @@ $("quitBtn").onclick = () => {
 };
 
 $("restartBtn").onclick = () => startQuiz(questions, quizTitle, quizCategory, activeQuizId, [...bookmarks]);
+function goHomeFromResult() {
+  $("resultScreen").classList.add("hidden");
+  $("homeScreen").classList.remove("hidden");
+  if (location.hash === "#history") {
+    renderHistoryList();
+    switchTab("history", true);
+  } else {
+    switchTab("saved");
+    renderSavedList();
+  }
+}
 $("homeBtn").onclick = () => {
   $("resultScreen").classList.add("hidden");
   $("homeScreen").classList.remove("hidden");
   switchTab("saved");
   renderSavedList();
+};
+$("resultBackBtn").onclick = () => {
+  if (history.length > 1) history.back();
+  else $("homeBtn").click();
 };
 $("revAllBtn").onclick = () => { reviewFilter = "all"; renderReview(); };
 $("revWrongBtn").onclick = () => { reviewFilter = reviewFilter === "wrong" ? "all" : "wrong"; renderReview(); };
@@ -1963,6 +2001,42 @@ window.__handleAndroidBack = () => {
   if (!$("editorPane").classList.contains("hidden")) { requestLeaveEditor(); return true; }
   return false;
 };
+
+window.addEventListener("popstate", () => {
+  if (!$("unsavedModal").classList.contains("hidden")) { $("unsavedModal").classList.add("hidden"); return; }
+  if (!$("lightboxModal").classList.contains("hidden")) { $("lightboxModal").classList.add("hidden"); return; }
+  if (!$("navModal").classList.contains("hidden")) { $("navModal").classList.add("hidden"); return; }
+  if (!$("resultScreen").classList.contains("hidden")) {
+    goHomeFromResult();
+    return;
+  }
+  if (!$("quizScreen").classList.contains("hidden")) {
+    stopTimer();
+    saveActiveSession();
+    $("quizScreen").classList.add("hidden");
+    $("homeScreen").classList.remove("hidden");
+    switchTab("saved", true);
+    renderSavedList();
+    checkResumeSession();
+    showToast("Progress saved! Resume anytime.");
+    return;
+  }
+  if (!$("historyPane").classList.contains("hidden")) {
+    switchTab("saved", true);
+    return;
+  }
+  if (!$("editorPane").classList.contains("hidden")) {
+    const hasChanges = getEditorState() !== editorSnapshot && (editingQuizId !== null || $("jsonInput").value.trim() !== "");
+    if (hasChanges) {
+      pushNavState("editor");
+      $("unsavedModal").classList.remove("hidden");
+      return;
+    }
+    editingQuizId = null;
+    $("editMetaRow").classList.add("hidden");
+    switchTab("saved", true);
+  }
+});
 
 window.addEventListener("keydown", e => {
   if (e.key === "Escape") { window.__handleAndroidBack(); return; }
