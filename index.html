@@ -95,7 +95,11 @@ button:disabled{opacity:.42;cursor:default;transform:none}
 .error{color:#fda4af;font-size:13px;margin-top:10px;white-space:pre-wrap}
 .success-msg{color:var(--accent);font-size:13px;margin-top:10px}
 
-/* Quiz Settings Panel */
+/* Quiz Settings Panel & Header Gear */
+.settings-btn{background:rgba(15,23,42,.85);border:1px solid var(--border);color:var(--text);border-radius:12px;padding:7px 11px;min-height:38px;gap:7px;transition:border-color .15s,background .15s,transform .1s}
+.settings-btn:hover{border-color:#38bdf8;background:#131f3a}
+.settings-btn svg{color:#38bdf8;transition:transform .25s ease;flex-shrink:0}
+.settings-btn:hover svg{transform:rotate(35deg)}
 details.opts-box{background:rgba(10,16,32,.85);border:1px solid var(--border);border-radius:14px;padding:10px 13px;margin-top:6px;transition:border-color .15s}
 details.opts-box:hover{border-color:#3a4f7a}
 details.opts-box summary{font-size:13px;font-weight:700;color:var(--text);cursor:pointer;user-select:none;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -259,6 +263,10 @@ sub{bottom:-.24em}
         <h1>Axiom</h1>
       </div>
     </div>
+    <button class="settings-btn" id="settingsBtn" title="Quiz Settings" aria-label="Quiz Settings">
+      <span class="opts-chip" id="settingsSummary">Standard</span>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
   </header>
 
   <div id="resumeBanner" class="resume-banner hidden">
@@ -285,61 +293,6 @@ sub{bottom:-.24em}
           <option value="">All categories</option>
         </select>
       </div>
-
-      <details class="opts-box" id="quizSettingsBox">
-        <summary>
-          <span class="opts-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-            <span>Quiz Settings</span>
-          </span>
-          <span class="opts-right">
-            <span class="opts-chip" id="settingsSummary">Standard</span>
-            <span class="opts-chev">▾</span>
-          </span>
-        </summary>
-        <div class="opts-grid">
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-name">Exam Mode</span>
-              <span class="setting-desc">Hide answers &amp; change choices freely until finish</span>
-            </div>
-            <label class="sw"><input type="checkbox" id="optExam"><span class="sw-track"></span></label>
-          </div>
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-name">Auto-Next</span>
-              <span class="setting-desc">Advance automatically after selecting an answer</span>
-            </div>
-            <label class="sw"><input type="checkbox" id="optAutoNext"><span class="sw-track"></span></label>
-          </div>
-          <div class="setting-row">
-            <div class="setting-info">
-              <span class="setting-name">Timer</span>
-              <span class="setting-desc">Per-question countdown in seconds (min 10s)</span>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px">
-              <input type="number" id="optTimer" min="10" max="3600" step="5" value="30" disabled style="width:66px;padding:5px 6px;text-align:center;font-size:13px">
-              <span style="font-size:11.5px;color:var(--muted)">s/Q</span>
-              <label class="sw"><input type="checkbox" id="optTimerOn"><span class="sw-track"></span></label>
-            </div>
-          </div>
-          <div class="setting-row" style="flex-wrap:wrap">
-            <div class="setting-info">
-              <span class="setting-name">Negative Marking</span>
-              <span class="setting-desc">Deduct marks for wrong answers</span>
-            </div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <div class="seg-group" id="negGroup">
-                <button type="button" class="seg-btn active" data-neg="0">Off</button>
-                <button type="button" class="seg-btn" data-neg="0.25">-0.25</button>
-                <button type="button" class="seg-btn" data-neg="1">-1</button>
-                <button type="button" class="seg-btn" id="negCustomBtn" data-neg="custom">Custom</button>
-              </div>
-              <input type="number" id="optNegCustom" class="hidden" min="0" max="10" step="0.05" value="0.5" placeholder="0.5" style="width:62px;padding:5px 6px;text-align:center;font-size:13px">
-            </div>
-          </div>
-        </div>
-      </details>
 
       <div id="savedList" style="margin-top:12px"></div>
 
@@ -451,6 +404,61 @@ sub{bottom:-.24em}
     </div>
     <div id="review"></div>
   </section>
+</div>
+
+<!-- QUIZ SETTINGS MODAL -->
+<div id="settingsModal" class="modal hidden">
+  <div class="modal-card" style="max-width:460px">
+    <div class="modal-head">
+      <h3 style="display:flex;align-items:center;gap:8px;margin:0">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        Quiz Settings
+      </h3>
+      <button class="secondary small" id="settingsCloseBtn">Done</button>
+    </div>
+    <div class="opts-grid" style="margin-top:4px;padding-top:4px;border-top:0">
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">Exam Mode</span>
+          <span class="setting-desc">Hide answers &amp; change choices freely until finish</span>
+        </div>
+        <label class="sw"><input type="checkbox" id="optExam"><span class="sw-track"></span></label>
+      </div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">Auto-Next</span>
+          <span class="setting-desc">Advance automatically after selecting an answer</span>
+        </div>
+        <label class="sw"><input type="checkbox" id="optAutoNext"><span class="sw-track"></span></label>
+      </div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">Timer</span>
+          <span class="setting-desc">Per-question countdown in seconds (min 10s)</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input type="number" id="optTimer" min="10" max="3600" step="5" value="30" disabled style="width:66px;padding:5px 6px;text-align:center;font-size:13px">
+          <span style="font-size:11.5px;color:var(--muted)">s/Q</span>
+          <label class="sw"><input type="checkbox" id="optTimerOn"><span class="sw-track"></span></label>
+        </div>
+      </div>
+      <div class="setting-row">
+        <div class="setting-info">
+          <span class="setting-name">Negative Marking</span>
+          <span class="setting-desc">Deduct marks for wrong answers</span>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+          <div class="seg-group" id="negGroup">
+            <button type="button" class="seg-btn active" data-neg="0">Off</button>
+            <button type="button" class="seg-btn" data-neg="0.25">-0.25</button>
+            <button type="button" class="seg-btn" data-neg="1">-1</button>
+            <button type="button" class="seg-btn" data-neg="custom" id="negCustomBtn">Custom</button>
+          </div>
+          <input type="number" id="optNegCustom" class="hidden" min="0.05" max="10" step="0.05" value="0.5" placeholder="0.5" style="width:92px;padding:5px 8px;text-align:center;font-size:12.5px">
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- QUESTION NAVIGATOR MODAL -->
@@ -2158,6 +2166,9 @@ $("revBmBtn").onclick = () => { reviewFilter = reviewFilter === "bm" ? "all" : "
 
 $("navOpenBtn").onclick = openNavigator;
 $("navCloseBtn").onclick = () => $("navModal").classList.add("hidden");
+$("settingsBtn").onclick = () => $("settingsModal").classList.remove("hidden");
+$("settingsCloseBtn").onclick = () => $("settingsModal").classList.add("hidden");
+$("settingsModal").onclick = e => { if (e.target === $("settingsModal")) $("settingsModal").classList.add("hidden"); };
 $("lightboxCloseBtn").onclick = () => $("lightboxModal").classList.add("hidden");
 $("lightboxModal").onclick = e => { if (e.target === $("lightboxModal")) $("lightboxModal").classList.add("hidden"); };
 $("discardResumeBtn").onclick = () => { clearActiveSession(); $("resumeBanner").classList.add("hidden"); };
@@ -2178,6 +2189,7 @@ $("clearHistoryBtn").onclick = () => {
 };
 
 window.__handleAndroidBack = () => {
+  if (!$("settingsModal").classList.contains("hidden")) { $("settingsModal").classList.add("hidden"); return true; }
   if (!$("unsavedModal").classList.contains("hidden")) { $("unsavedModal").classList.add("hidden"); return true; }
   if (!$("lightboxModal").classList.contains("hidden")) { $("lightboxModal").classList.add("hidden"); return true; }
   if (!$("navModal").classList.contains("hidden")) { $("navModal").classList.add("hidden"); return true; }
@@ -2189,6 +2201,7 @@ window.__handleAndroidBack = () => {
 };
 
 window.addEventListener("popstate", () => {
+  if (!$("settingsModal").classList.contains("hidden")) { $("settingsModal").classList.add("hidden"); return; }
   if (!$("unsavedModal").classList.contains("hidden")) { $("unsavedModal").classList.add("hidden"); return; }
   if (!$("lightboxModal").classList.contains("hidden")) { $("lightboxModal").classList.add("hidden"); return; }
   if (!$("navModal").classList.contains("hidden")) { $("navModal").classList.add("hidden"); return; }
