@@ -315,22 +315,26 @@ sub{bottom:-.24em}
           <div class="setting-row">
             <div class="setting-info">
               <span class="setting-name">Timer</span>
-              <span class="setting-desc">Countdown limit in minutes</span>
+              <span class="setting-desc">Countdown in min (min 10s)</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px">
-              <input type="number" id="optTimer" min="1" max="180" value="15" disabled style="width:56px;padding:5px 6px;text-align:center;font-size:13px">
+              <input type="number" id="optTimer" min="0.17" max="180" step="any" value="15" disabled style="width:60px;padding:5px 6px;text-align:center;font-size:13px">
               <label class="sw"><input type="checkbox" id="optTimerOn"><span class="sw-track"></span></label>
             </div>
           </div>
-          <div class="setting-row">
+          <div class="setting-row" style="flex-wrap:wrap">
             <div class="setting-info">
               <span class="setting-name">Negative Marking</span>
               <span class="setting-desc">Deduct marks for wrong answers</span>
             </div>
-            <div class="seg-group" id="negGroup">
-              <button type="button" class="seg-btn active" data-neg="0">Off</button>
-              <button type="button" class="seg-btn" data-neg="0.25">-0.25</button>
-              <button type="button" class="seg-btn" data-neg="1">-1</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <div class="seg-group" id="negGroup">
+                <button type="button" class="seg-btn active" data-neg="0">Off</button>
+                <button type="button" class="seg-btn" data-neg="0.25">-0.25</button>
+                <button type="button" class="seg-btn" data-neg="1">-1</button>
+                <button type="button" class="seg-btn" id="negCustomBtn" data-neg="custom">Custom</button>
+              </div>
+              <input type="number" id="optNegCustom" class="hidden" min="0" max="10" step="0.05" value="0.5" placeholder="0.5" style="width:62px;padding:5px 6px;text-align:center;font-size:13px">
             </div>
           </div>
         </div>
@@ -1418,8 +1422,7 @@ function startQuiz(rawQuestions, title, category = "", savedId = null, initialBo
     examMode = $("optExam").checked;
     autoNext = $("optAutoNext").checked;
     negMark = selectedNegMark;
-    const mins = $("optTimerOn").checked ? Math.max(1, Number($("optTimer").value) || 15) : 0;
-    timerSecondsLeft = mins > 0 ? mins * 60 : 0;
+    timerSecondsLeft = $("optTimerOn").checked ? getTimerSeconds() : 0;
     startedAt = Date.now();
     streak = 0;
   }
@@ -1898,11 +1901,19 @@ $("unsavedSaveBtn").onclick = () => {
     switchTab("saved");
   }
 };
+function getTimerSeconds() {
+  const mins = Number($("optTimer").value) || 0;
+  return Math.max(10, Math.round(mins * 60));
+}
+
 function updateSettingsSummary() {
   const parts = [];
   if ($("optExam").checked) parts.push("Exam");
   if ($("optAutoNext").checked) parts.push("Auto-Next");
-  if ($("optTimerOn").checked) parts.push(`${Math.max(1, Number($("optTimer").value) || 15)}m`);
+  if ($("optTimerOn").checked) {
+    const secs = getTimerSeconds();
+    parts.push(secs < 60 ? `${secs}s` : `${+(secs / 60).toFixed(1)}m`);
+  }
   if (selectedNegMark > 0) parts.push(`-${selectedNegMark}`);
   $("settingsSummary").textContent = parts.length ? parts.join(" · ") : "Standard";
 }
@@ -1910,17 +1921,36 @@ function updateSettingsSummary() {
 $("optExam").onchange = updateSettingsSummary;
 $("optAutoNext").onchange = updateSettingsSummary;
 $("optTimer").oninput = updateSettingsSummary;
+$("optTimer").onchange = () => {
+  const raw = Number($("optTimer").value);
+  if (!raw || raw * 60 < 10) {
+    $("optTimer").value = "0.17";
+    showToast("Minimum timer is 10 seconds");
+  }
+  updateSettingsSummary();
+};
 $("optTimerOn").onchange = () => {
   $("optTimer").disabled = !$("optTimerOn").checked;
   updateSettingsSummary();
 };
 $("negGroup").querySelectorAll(".seg-btn").forEach(btn => {
   btn.onclick = () => {
-    selectedNegMark = Number(btn.dataset.neg) || 0;
     $("negGroup").querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b === btn));
+    if (btn.dataset.neg === "custom") {
+      $("optNegCustom").classList.remove("hidden");
+      selectedNegMark = Math.max(0, Number($("optNegCustom").value) || 0);
+      $("optNegCustom").focus();
+    } else {
+      $("optNegCustom").classList.add("hidden");
+      selectedNegMark = Number(btn.dataset.neg) || 0;
+    }
     updateSettingsSummary();
   };
 });
+$("optNegCustom").oninput = () => {
+  selectedNegMark = Math.max(0, Number($("optNegCustom").value) || 0);
+  updateSettingsSummary();
+};
 const AI_MCQ_PROMPT = `You are an expert MCQ Quiz Generator. Your job is to create high-quality multiple-choice questions and output them in the exact JSON format required by the Axiom app.
 
 STEP 1 — ONLY ASK ONCE IF NO TOPIC IS GIVEN:
