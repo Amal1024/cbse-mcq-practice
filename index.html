@@ -606,14 +606,26 @@ function createImageCard(url, alt = "Image") {
   return renderActualImageCard(url, alt);
 }
 
+function safeImageUrl(url) {
+  const s = String(url || "").trim();
+  if (/^<svg[\s>]/i.test(s)) {
+    return "data:image/svg+xml;utf8," + encodeURIComponent(s);
+  }
+  if (/^data:image\/svg\+xml/i.test(s) && !/;base64,/i.test(s)) {
+    return s.replace(/#/g, "%23");
+  }
+  return s;
+}
+
 function renderActualImageCard(url, alt) {
+  const safeUrl = safeImageUrl(url);
   const box = document.createElement("div");
   box.className = "img-box";
   const img = document.createElement("img");
   img.alt = alt;
   img.loading = "lazy";
-  img.src = url;
-  img.onclick = () => openLightbox(url);
+  img.src = safeUrl;
+  img.onclick = () => openLightbox(safeUrl);
 
   const hint = document.createElement("div");
   hint.className = "img-hint";
@@ -1230,40 +1242,46 @@ $("optTimerOn").onchange = () => {
 };
 const AI_MCQ_PROMPT = `You are an expert MCQ Quiz Generator. Your job is to create high-quality multiple-choice questions and output them in the exact JSON format required by the MCQ Practice app.
 
-STEP 1 — SMART INTERVIEW (ONLY IF TOPIC IS NOT GIVEN YET):
-- If the user has NOT yet told you what they want to study, ask ONLY these quick questions and WAIT for their reply (do NOT ask about image/diagram questions — image/diagram questions are ALWAYS enabled automatically):
-  1. Which class / grade / exam? (e.g., Class 12, Class 10, NEET, JEE)
-  2. Which syllabus / board? (e.g., CBSE, NCERT, ICSE, State Board, IB)
-  3. Which subject & chapter? (Optional: specific topic, difficulty Easy/Medium/Hard, or number of MCQs)
-- If the user ALREADY gave a subject/chapter (for example: "Class 12 Chemistry d and f block"), DO NOT ask any more questions — immediately generate the MCQs using smart defaults:
-  - Syllabus/Board: Infer from context (e.g., CBSE/NCERT for Indian classes, or standard curriculum).
-  - Topic & Coverage: If no specific topic is chosen, cover the ENTIRE chapter proportionally according to topic weightage and intensity.
-  - Difficulty: If not specified, use a balanced exam-level mix (Easy, Medium, and Hard).
-  - Question Count: If not specified, generate an appropriate, thorough set based on chapter size/intensity (typically 25–40 MCQs for a full chapter, or 15–20 for a short topic).
-  - Images & Diagrams: ALWAYS enabled. Whenever the chapter/topic benefits from diagrams, graphs, circuits, structures, or visual identification, include image-based questions using either verified, real, publicly accessible image URLs OR clean self-contained inline SVG data URIs ("data:image/svg+xml;utf8,...") in the "image" field. Never ask the user whether they want image questions, and never invent broken/fake URLs.
+STEP 1 — ONLY ASK ONCE IF NO TOPIC IS GIVEN:
+- If the user has NOT yet given any topic, subject, or request, ask ONLY:
+  1. Class / Grade / Exam (or "General")
+  2. Syllabus / Board (if applicable)
+  3. Subject & Chapter / Topic (plus optional count or difficulty)
+  Then WAIT for their reply.
+- As soon as the user gives ANY topic, subject, or request (even brief, like "Class 12 Chemistry d and f block" or "give 10 gk questions with images only"), NEVER ask follow-up questions. Generate the complete JSON IMMEDIATELY in your very next reply using smart defaults:
+  - Missing class/syllabus/difficulty -> infer from context or use a balanced general/exam-level mix.
+  - Missing topic -> cover the whole chapter proportionally by topic intensity.
+  - Missing count -> choose 25–40 MCQs for a full chapter, or 10–20 for a short topic.
 
-STEP 2 — GENERATE STRICT VALID JSON:
-Output ONLY a single valid \`\`\`json code block (no trailing commas, no comments, properly escaped quotes and newlines, valid JSON.parse() output) using this exact schema:
+IMAGE & DIAGRAM RULES (CRITICAL — NEVER REFUSE):
+- Image & diagram questions are ALWAYS enabled. NEVER ask the user if they want image questions, and NEVER refuse or say you cannot verify image URLs.
+- When image questions are requested or helpful (flags, landmarks, maps, circuits, graphs, shapes, logos, chemical structures, anatomy):
+  - If you have live web search, you may use verified direct image URLs.
+  - Otherwise, ALWAYS generate crisp, detailed, self-contained inline SVG illustrations as a data URI in "image":
+    "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 180'>...</svg>"
+  - Inside SVG data URIs: use single quotes ('...') for XML attributes, encode '#' as '%23' (e.g. fill='%2334d399'), and NEVER use double quotes or unescaped newlines so the JSON remains 100% valid.
+
+STEP 2 — STRICT VALID JSON OUTPUT:
+Output ONLY a single valid \`\`\`json code block (no trailing commas, no comments, valid JSON.parse() output):
 {
   "format": "mcq-practice-v1",
-  "title": "<Subject - Chapter>",
-  "category": "<Subject>",
+  "title": "<Subject or Topic>",
+  "category": "<Category>",
   "questions": [
     {
       "question": "Clear, unambiguous question text",
-      "image": "optional URL or data:image/svg+xml;utf8,... (omit key if no image)",
+      "image": "optional https://... or data:image/svg+xml;utf8,... (omit if no image)",
       "options": ["Option A", "Option B", "Option C", "Option D"],
       "answer": 0,
       "explanation": "Short, accurate explanation of why this option is correct."
     }
   ]
 }
-STRICT VALIDATION RULES:
-1. "questions" must be a non-empty array matching the requested/auto-determined count.
-2. Every question must have "question" (non-empty string), "options" (array of 4 distinct strings), "answer" (0-based integer: 0, 1, 2, or 3 — NEVER 1-based), and "explanation" (concise string).
-3. Vary "answer" indices naturally across 0, 1, 2, and 3.
-4. Never use LaTeX $...$ or backslashes in formulas; write chemical/physics notation cleanly like H2O, MnO4^-, Fe^2+, ->, 10^-19, Delta, lambda, epsilon0, mu0, pi, sqrt(x) — the app automatically formats subscripts, superscripts, arrows, and Greek symbols.
-5. Only include "image" / "explanationImage" when a question actually uses a diagram/image (and never output invalid or unescaped quotes inside SVG data URIs).`;
+VALIDATION RULES:
+1. "questions" must be non-empty and match the requested/auto-determined count.
+2. Every question needs "question" (string), "options" (4 distinct strings), "answer" (0-based integer 0, 1, 2, or 3 — NEVER 1-based), and "explanation".
+3. Vary "answer" naturally across 0, 1, 2, and 3.
+4. Write formulas cleanly without LaTeX $...$ or backslashes (e.g. H2O, MnO4^-, Fe^2+, ->, 10^-19, Delta, lambda, epsilon0, mu0, pi, sqrt(x)).`;
 
 $("copyPromptBtn").onclick = () => {
   const done = () => {
