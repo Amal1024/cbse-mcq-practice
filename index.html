@@ -1620,7 +1620,10 @@ function renderQuestion() {
 
   renderFeedback(q, chosen);
 
-  $("prevBtn").disabled = current === 0;
+  const lockBackward = autoNext || perQuestionSeconds > 0;
+  $("prevBtn").classList.toggle("hidden", lockBackward);
+  $("prevBtn").disabled = lockBackward || current === 0;
+  $("navOpenBtn").disabled = lockBackward;
   $("nextBtn").textContent = current === questions.length - 1 ? "Finish" : "Next";
   $("nextBtn").disabled = !examMode && !isAnswered;
   if (perQuestionSeconds > 0) {
@@ -1857,6 +1860,7 @@ function renderReview() {
 }
 
 function openNavigator() {
+  if (autoNext || perQuestionSeconds > 0) return;
   const grid = $("navGrid");
   grid.innerHTML = "";
   order.forEach((qIdx, pos) => {
@@ -2208,7 +2212,7 @@ window.addEventListener("keydown", e => {
     if (btns[idxMap[k]] && !btns[idxMap[k]].disabled) btns[idxMap[k]].click();
   } else if ((e.key === "ArrowRight" || e.key === "Enter") && !$("nextBtn").disabled) {
     $("nextBtn").click();
-  } else if (e.key === "ArrowLeft" && !$("prevBtn").disabled) {
+  } else if (e.key === "ArrowLeft" && !$("prevBtn").classList.contains("hidden") && !$("prevBtn").disabled) {
     $("prevBtn").click();
   }
 });
