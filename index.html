@@ -232,7 +232,10 @@ sub{bottom:-.24em}
         <p>Minimal study &amp; device-local practice</p>
       </div>
     </div>
-    <button class="info small" id="copyPromptBtn" title="Copy universal AI prompt to generate MCQ JSON">Copy Prompt</button>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="secondary small" id="historyBtn" title="View past quiz attempts">History</button>
+      <button class="info small" id="copyPromptBtn" title="Copy universal AI prompt to generate MCQ JSON">Copy Prompt</button>
+    </div>
   </header>
 
   <div id="resumeBanner" class="resume-banner hidden">
@@ -290,6 +293,18 @@ sub{bottom:-.24em}
         <span style="font-size:11.5px;color:var(--muted)">Stored locally on this device only · No server</span>
         <button class="info small" id="openEditorBtn">+ Create / Import Quiz</button>
       </div>
+    </div>
+
+    <!-- HISTORY -->
+    <div id="historyPane" class="card hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <strong style="font-size:15px">Attempt History (<span id="historyCount">0</span>)</strong>
+        <div style="display:flex;gap:8px">
+          <button class="danger small" id="clearHistoryBtn">Clear</button>
+          <button class="secondary small" id="backFromHistoryBtn">← Back to Quizzes</button>
+        </div>
+      </div>
+      <div id="historyList"></div>
     </div>
 
     <!-- EDITOR / IMPORT -->
@@ -420,6 +435,19 @@ const $ = id => document.getElementById(id);
 const STORAGE_KEY = "mcq_saved_quizzes_v1";
 const SESSION_KEY = "mcq_active_session_v1";
 const SESSIONS_MAP_KEY = "mcq_quiz_sessions_v1";
+const HISTORY_KEY = "mcq_quiz_history_v1";
+
+function loadHistory() {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function persistHistory(list) {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 50))); } catch {}
+}
 
 function loadQuizSessions() {
   try {
@@ -879,9 +907,101 @@ function openLightbox(url) {
 }
 
 function switchTab(tab) {
-  const isSaved = tab === "saved";
-  $("savedPane").classList.toggle("hidden", !isSaved);
-  $("editorPane").classList.toggle("hidden", isSaved);
+  $("savedPane").classList.toggle("hidden", tab !== "saved");
+  $("editorPane").classList.toggle("hidden", tab !== "editor");
+  $("historyPane").classList.toggle("hidden", tab !== "history");
+}
+
+function renderHistoryList() {
+  const hist = loadHistory();
+  $("historyCount").textContent = hist.length;
+  const list = $("historyList");
+  list.innerHTML = "";
+  if (!hist.length) {
+    list.innerHTML = `<div class="empty">No quiz attempts yet. Complete or quit a quiz to see your report history here.</div>`;
+    return;
+  }
+  hist.forEach(entry => {
+    const item = document.createElement("div");
+    item.className = "quiz-item";
+    item.onclick = () => openHistoryReport(entry);
+
+    const head = document.createElement("div");
+    head.className = "quiz-head";
+    const titleEl = document.createElement("div");
+    titleEl.className = "quiz-title";
+    titleEl.textContent = entry.title;
+    head.appendChild(titleEl);
+    if (entry.category) {
+      const catBadge = document.createElement("span");
+      catBadge.className = "badge";
+      catBadge.textContent = entry.category;
+      head.appendChild(catBadge);
+    }
+
+    const dt = new Date(entry.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    const meta = document.createElement("div");
+    meta.className = "quiz-meta";
+    meta.innerHTML =
+      `<span class="badge good">Mark: ${entry.score}/${entry.total} (${entry.pct}%)</span>` +
+      `<span class="badge violet">Attended: ${entry.attended}</span>` +
+      `<span class="badge" style="background:rgba(251,113,133,.16);color:var(--red);border:1px solid rgba(251,113,133,.3)">Wrong: ${entry.wrong}</span>` +
+      `<span class="badge amber">Unattended: ${entry.unattended}</span>` +
+      `<span>· ${dt}</span>`;
+
+    item.append(head, meta);
+    list.appendChild(item);
+  });
+}
+
+function openHistoryReport(entry) {
+  activeQuizId = entry.quizId || null;
+  quizTitle = entry.title;
+  quizCategory = entry.category || "";
+  questions = entry.questions || [];
+  answers = entry.answers || [];
+  bookmarks = new Set(entry.bookmarks || []);
+
+  const wrongQs = questions.filter((q, i) => answers[i] !== null && answers[i] !== q.answer);
+  const mins = Math.floor((entry.elapsedSec || 0) / 60);
+  const secs = (entry.elapsedSec || 0) % 60;
+
+  $("homeScreen").classList.add("hidden");
+  $("quizScreen").classList.add("hidden");
+  $("resultScreen").classList.remove("hidden");
+
+  $("finalScore").textContent = `${entry.score} / ${entry.total}`;
+  $("resultLine").textContent = `${entry.pct}% correct · ${mins}m ${secs}s · Attempted ${new Date(entry.date).toLocaleString()}`;
+  $("reportBreakdown").innerHTML =
+    `<span class="badge violet">Attended: ${entry.attended}</span>` +
+    `<span class="badge good">Correct: ${entry.score}</span>` +
+    `<span class="badge" style="background:rgba(251,113,133,.16);color:var(--red);border:1px solid rgba(251,113,133,.3)">Wrong: ${entry.wrong}</span>` +
+    `<span class="badge amber">Unattended: ${entry.unattended}</span>`;
+  $("retryWrongBtn").classList.toggle("hidden", wrongQs.length === 0);
+  $("retryWrongBtn").onclick = () => startQuiz(wrongQs, `${quizTitle} (Retry Wrong)`, quizCategory, null, []);
+
+  const hist = loadHistory();
+  hist.unshift({
+    id: "hist_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+    quizId: activeQuizId,
+    title: quizTitle,
+    category: quizCategory,
+    score,
+    total: questions.length,
+    pct,
+    attended,
+    wrong: wrongCount,
+    unattended,
+    elapsedSec,
+    date: Date.now(),
+    bookmarks: [...bookmarks],
+    questions,
+    answers
+  });
+  persistHistory(hist);
+
+  reviewFilter = "all";
+  renderReview();
 }
 
 function renderSavedList() {
@@ -1450,6 +1570,26 @@ function finishQuiz() {
     }
   }
 
+  const hist = loadHistory();
+  hist.unshift({
+    id: "hist_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+    quizId: activeQuizId,
+    title: quizTitle,
+    category: quizCategory,
+    score,
+    total: questions.length,
+    pct,
+    attended,
+    wrong: wrongCount,
+    unattended,
+    elapsedSec,
+    date: Date.now(),
+    bookmarks: [...bookmarks],
+    questions,
+    answers
+  });
+  persistHistory(hist);
+
   reviewFilter = "all";
   renderReview();
 }
@@ -1724,12 +1864,28 @@ $("lightboxCloseBtn").onclick = () => $("lightboxModal").classList.add("hidden")
 $("lightboxModal").onclick = e => { if (e.target === $("lightboxModal")) $("lightboxModal").classList.add("hidden"); };
 $("discardResumeBtn").onclick = () => { clearActiveSession(); $("resumeBanner").classList.add("hidden"); };
 
+$("historyBtn").onclick = () => {
+  $("quizScreen").classList.add("hidden");
+  $("resultScreen").classList.add("hidden");
+  $("homeScreen").classList.remove("hidden");
+  renderHistoryList();
+  switchTab("history");
+};
+$("backFromHistoryBtn").onclick = () => switchTab("saved");
+$("clearHistoryBtn").onclick = () => {
+  if (!confirm("Clear all quiz attempt history on this device?")) return;
+  localStorage.removeItem(HISTORY_KEY);
+  renderHistoryList();
+  showToast("History cleared");
+};
+
 window.__handleAndroidBack = () => {
   if (!$("unsavedModal").classList.contains("hidden")) { $("unsavedModal").classList.add("hidden"); return true; }
   if (!$("lightboxModal").classList.contains("hidden")) { $("lightboxModal").classList.add("hidden"); return true; }
   if (!$("navModal").classList.contains("hidden")) { $("navModal").classList.add("hidden"); return true; }
   if (!$("quizScreen").classList.contains("hidden")) { $("saveExitBtn").click(); return true; }
   if (!$("resultScreen").classList.contains("hidden")) { $("homeBtn").click(); return true; }
+  if (!$("historyPane").classList.contains("hidden")) { switchTab("saved"); return true; }
   if (!$("editorPane").classList.contains("hidden")) { requestLeaveEditor(); return true; }
   return false;
 };
