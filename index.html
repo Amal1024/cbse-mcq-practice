@@ -786,8 +786,8 @@ function formatSciHtml(raw) {
   return s;
 }
 
-function createImageCard(url, alt = "Image") {
-  return renderActualImageCard(url, alt);
+function createImageCard(url, alt = "Image", onError = null) {
+  return renderActualImageCard(url, alt, onError);
 }
 
 function safeImageUrl(url) {
@@ -949,7 +949,7 @@ function prefetchAhead(pos) {
   });
 }
 
-function renderActualImageCard(url, alt) {
+function renderActualImageCard(url, alt, onError = null) {
   const safeUrl = safeImageUrl(url);
   const box = document.createElement("div");
   box.className = "img-box img-loading";
@@ -969,6 +969,10 @@ function renderActualImageCard(url, alt) {
     }
   };
   img.onerror = () => {
+    if (typeof onError === "function") {
+      onError();
+      return;
+    }
     box.classList.remove("img-loading");
     box.innerHTML = "";
     const err = document.createElement("div");
@@ -1570,6 +1574,36 @@ function checkResumeSession() {
   } catch {}
 }
 
+function skipBrokenImageQuestion(qRef) {
+  if ($("quizScreen").classList.contains("hidden")) return;
+  const curIdx = order[current];
+  if (questions[curIdx] !== qRef) return;
+  stopTimer();
+  clearAutoNext();
+  questions.splice(curIdx, 1);
+  answers.splice(curIdx, 1);
+  order = order
+    .filter(idx => idx !== curIdx)
+    .map(idx => (idx > curIdx ? idx - 1 : idx));
+  bookmarks = new Set([...bookmarks].filter(idx => idx !== curIdx).map(idx => (idx > curIdx ? idx - 1 : idx)));
+  if (!questions.length) {
+    clearActiveSession();
+    $("quizScreen").classList.add("hidden");
+    $("homeScreen").classList.remove("hidden");
+    switchTab("saved");
+    renderSavedList();
+    showToast("All questions had image loading issues.");
+    return;
+  }
+  showToast("Skipped question (image failed to load)");
+  if (current >= order.length) {
+    finishQuiz();
+    return;
+  }
+  renderQuestion();
+  saveActiveSession();
+}
+
 function renderQuestion() {
   const qIdx = order[current];
   const q = questions[qIdx];
@@ -1607,7 +1641,7 @@ function renderQuestion() {
 
   const imgWrap = $("questionImages");
   imgWrap.innerHTML = "";
-  (q.images || []).forEach(imgObj => imgWrap.appendChild(createImageCard(imgObj.url, imgObj.alt)));
+  (q.images || []).forEach(imgObj => imgWrap.appendChild(createImageCard(imgObj.url, imgObj.alt, () => skipBrokenImageQuestion(q))));
 
   const optWrap = $("options");
   optWrap.innerHTML = "";
@@ -1639,10 +1673,7 @@ function renderQuestion() {
       im.title = "Tap to select · Long-press to zoom";
       im.decoding = "async";
       im.onerror = () => {
-        const err = document.createElement("div");
-        err.className = "img-err";
-        err.textContent = "Image failed to load";
-        im.replaceWith(err);
+        skipBrokenImageQuestion(q);
       };
       getCachedSrc(optSafeUrl).then(({ src }) => {
         im.src = src;
