@@ -94,11 +94,14 @@ details.opts-box summary::-webkit-details-marker{display:none}
 .quiz-item{
   background:linear-gradient(180deg,#111a33,#0d152a);
   border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:10px;
-  transition:border-color .15s,transform .15s;
-  animation:fadeUp .22s ease-out
+  transition:border-color .15s,transform .15s,box-shadow .15s;
+  animation:fadeUp .22s ease-out;
+  cursor:pointer
 }
-.quiz-item:hover{border-color:#3b5280}
+.quiz-item:hover{border-color:#4b679e;transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.28)}
+.quiz-item:active{transform:scale(.99)}
 .quiz-item:last-child{margin-bottom:0}
+.empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:28px 14px;font-size:13.5px;line-height:1.6}
 .quiz-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .quiz-title{font-weight:800;font-size:15.5px;margin:0;color:#f8fafc}
 .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#1e2c4a;color:#cbd5e1}
@@ -187,6 +190,19 @@ sub,sup{font-size:74%;line-height:0;position:relative;vertical-align:baseline}
 sup{top:-.44em}
 sub{bottom:-.24em}
 .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#11293d;color:#e2f8f1;border:1px solid var(--accent);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700;box-shadow:0 10px 25px rgba(0,0,0,.45);z-index:200;animation:fadeUp .18s ease-out}
+
+/* PC / Desktop Optimization (>= 768px) */
+@media(min-width:768px){
+  .wrap{max-width:920px;padding:28px 24px 60px}
+  .card{padding:22px}
+  .opts-grid{grid-template-columns:1fr 1fr}
+  #savedList{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .quiz-item{margin-bottom:0;display:flex;flex-direction:column;justify-content:space-between}
+  .question{font-size:21px}
+  .options.has-img-opts{grid-template-columns:repeat(2,1fr);gap:12px}
+  .option .opt-img{max-height:190px;width:100%;object-fit:contain;background:#080e1a}
+  .scorebig{font-size:52px}
+}
 </style>
 </head>
 <body>
@@ -438,7 +454,15 @@ function persistSavedQuizzes() {
 
 function extractInlineImages(text) {
   const images = [];
-  let clean = String(text || "").replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, url) => {
+  let clean = String(text || "");
+  if (/^data:image\//i.test(clean.trim()) && !/\s/.test(clean.trim())) {
+    return { text: "", images: [{ url: clean.trim(), alt: "Image" }] };
+  }
+  clean = clean.replace(/<svg[\s\S]*?<\/svg>/gi, svg => {
+    images.push({ url: "data:image/svg+xml;utf8," + encodeURIComponent(svg), alt: "Diagram" });
+    return "";
+  });
+  clean = clean.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, url) => {
     images.push({ url, alt: alt || "Image" });
     return "";
   });
@@ -704,6 +728,7 @@ function renderSavedList() {
   filtered.forEach(qz => {
     const item = document.createElement("div");
     item.className = "quiz-item";
+    item.onclick = () => startQuiz(qz.questions, qz.title, qz.category, qz.id, qz.bookmarks || []);
 
     const head = document.createElement("div");
     head.className = "quiz-head";
@@ -721,7 +746,7 @@ function renderSavedList() {
 
     const meta = document.createElement("div");
     meta.className = "quiz-meta";
-    const imgCount = qz.questions.filter(q => (q.images && q.images.length) || q.image || q.imageUrl || q.img).length;
+    const imgCount = qz.questions.filter(q => (q.images && q.images.length) || q.image || q.imageUrl || q.img || (Array.isArray(q.options) && q.options.some(o => o && typeof o === "object" && (o.image || o.imageUrl || o.img)))).length;
     meta.innerHTML = `<span>${qz.questions.length} Qs</span>` +
       (imgCount ? `<span>· ${imgCount} with images</span>` : "") +
       (qz.bestPct != null ? `<span class="badge good">Best ${qz.bestPct}%</span>` : "") +
@@ -734,14 +759,15 @@ function renderSavedList() {
     const playBtn = document.createElement("button");
     playBtn.className = "primary small";
     playBtn.textContent = "Play";
-    playBtn.onclick = () => startQuiz(qz.questions, qz.title, qz.category, qz.id, qz.bookmarks || []);
+    playBtn.onclick = e => { e.stopPropagation(); startQuiz(qz.questions, qz.title, qz.category, qz.id, qz.bookmarks || []); };
     actions.appendChild(playBtn);
 
     if (qz.bookmarks?.length) {
       const bmPlayBtn = document.createElement("button");
       bmPlayBtn.className = "warn small";
       bmPlayBtn.textContent = `★ (${qz.bookmarks.length})`;
-      bmPlayBtn.onclick = () => {
+      bmPlayBtn.onclick = e => {
+        e.stopPropagation();
         const subset = qz.bookmarks.map(idx => qz.questions[idx]).filter(Boolean);
         if (subset.length) startQuiz(subset, `${qz.title} (Bookmarked)`, qz.category, null, []);
       };
@@ -751,7 +777,8 @@ function renderSavedList() {
     const editBtn = document.createElement("button");
     editBtn.className = "secondary small";
     editBtn.textContent = "Edit";
-    editBtn.onclick = () => {
+    editBtn.onclick = e => {
+      e.stopPropagation();
       editingQuizId = qz.id;
       $("editMetaRow").classList.remove("hidden");
       $("quizTitleInput").value = qz.title;
@@ -765,7 +792,8 @@ function renderSavedList() {
     const delBtn = document.createElement("button");
     delBtn.className = "danger small";
     delBtn.textContent = "Delete";
-    delBtn.onclick = () => {
+    delBtn.onclick = e => {
+      e.stopPropagation();
       if (!confirm(`Delete "${qz.title}"?`)) return;
       savedQuizzes = savedQuizzes.filter(x => x.id !== qz.id);
       persistSavedQuizzes();
@@ -1030,6 +1058,7 @@ function renderQuestion() {
 
   const optWrap = $("options");
   optWrap.innerHTML = "";
+  optWrap.classList.toggle("has-img-opts", q.options.some(o => o.image));
   q.options.forEach((opt, i) => {
     const b = document.createElement("button");
     b.className = "option";
@@ -1045,11 +1074,18 @@ function renderQuestion() {
       body.appendChild(txt);
     }
     if (opt.image) {
+      const optSafeUrl = safeImageUrl(opt.image);
       const im = document.createElement("img");
       im.className = "opt-img";
-      im.src = opt.image;
+      im.src = optSafeUrl;
       im.alt = `Option ${String.fromCharCode(65 + i)}`;
-      im.onclick = e => { e.stopPropagation(); openLightbox(opt.image); };
+      im.onclick = e => { e.stopPropagation(); openLightbox(optSafeUrl); };
+      im.onerror = () => {
+        const err = document.createElement("div");
+        err.className = "img-err";
+        err.textContent = "Image failed to load";
+        im.replaceWith(err);
+      };
       body.appendChild(im);
     }
 
@@ -1259,6 +1295,8 @@ IMAGE & DIAGRAM RULES (CRITICAL — NEVER REFUSE):
   - If you have live web search, you may use verified direct image URLs.
   - Otherwise, ALWAYS generate crisp, detailed, self-contained inline SVG illustrations as a data URI in "image":
     "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 180'>...</svg>"
+  - For "which diagram is correct?" questions (e.g., lens ray diagrams, circuits, graphs, flags, chemical structures), you can ALSO put images inside "options" using objects:
+    {"text": "Optional label", "image": "data:image/svg+xml;utf8,<svg ...>...</svg>"}
   - Inside SVG data URIs: use single quotes ('...') for XML attributes, encode '#' as '%23' (e.g. fill='%2334d399'), and NEVER use double quotes or unescaped newlines so the JSON remains 100% valid.
 
 STEP 2 — STRICT VALID JSON OUTPUT:
