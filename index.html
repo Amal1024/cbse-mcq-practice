@@ -2257,18 +2257,30 @@ $("nextBtn").onclick = () => {
     finishQuiz();
   }
 };
-$("saveExitBtn").onclick = () => {
+function hasAttendedAnyQuestion() {
+  return answers.some(a => a !== null);
+}
+
+function exitQuizToHome(replaceHistory = false) {
   stopTimer();
   clearAutoNext();
-  saveActiveSession();
+  const attendedAny = hasAttendedAnyQuestion();
+  if (attendedAny) saveActiveSession();
+  else clearActiveSession();
   $("quizScreen").classList.add("hidden");
   $("homeScreen").classList.remove("hidden");
-  switchTab("saved");
+  switchTab("saved", replaceHistory);
   renderSavedList();
   checkResumeSession();
-  showToast("Progress saved! Resume anytime.");
-};
+  showToast(attendedAny ? "Progress saved! Resume anytime." : "Exited without saving");
+}
+
+$("saveExitBtn").onclick = () => exitQuizToHome(false);
 $("quitBtn").onclick = () => {
+  if (!hasAttendedAnyQuestion()) {
+    exitQuizToHome(false);
+    return;
+  }
   finishQuiz();
 };
 
@@ -2345,14 +2357,7 @@ window.addEventListener("popstate", () => {
     return;
   }
   if (!$("quizScreen").classList.contains("hidden")) {
-    stopTimer();
-    saveActiveSession();
-    $("quizScreen").classList.add("hidden");
-    $("homeScreen").classList.remove("hidden");
-    switchTab("saved", true);
-    renderSavedList();
-    checkResumeSession();
-    showToast("Progress saved! Resume anytime.");
+    exitQuizToHome(true);
     return;
   }
   if (!$("historyPane").classList.contains("hidden")) {
