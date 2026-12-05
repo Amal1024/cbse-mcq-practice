@@ -127,9 +127,10 @@ details.opts-box summary::-webkit-details-marker{display:none}
 .question{font-size:18.5px;font-weight:750;line-height:1.5;margin:0 0 14px;white-space:pre-wrap;word-break:break-word}
 .q-images{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
 .img-box{position:relative;background:#09101d;border:1px solid var(--border);border-radius:14px;overflow:hidden;text-align:center;padding:8px}
-.img-box.img-loading{min-height:110px;background:linear-gradient(90deg,#09101d 25%,#131f38 50%,#09101d 75%);background-size:200% 100%;animation:shimmer 1.2s infinite}
+.img-box.img-loading{min-height:140px;background:linear-gradient(90deg,#09101d 25%,#131f38 50%,#09101d 75%);background-size:200% 100%;animation:shimmer 1.2s infinite}
+.img-box.img-loading img{opacity:0;height:1px}
 @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
-.img-box img{max-width:100%;max-height:280px;object-fit:contain;border-radius:10px;display:block;margin:auto;cursor:zoom-in}
+.img-box img{max-width:100%;max-height:280px;object-fit:contain;border-radius:10px;display:block;margin:auto;cursor:zoom-in;transition:opacity .2s ease}
 .img-hint{font-size:11px;color:var(--muted);margin-top:5px}
 .img-err{padding:12px;color:#fda4af;font-size:12px;line-height:1.45;word-break:break-all}
 .options{display:grid;gap:10px}
@@ -789,38 +790,41 @@ async function compressImageBlob(blob) {
   }
 }
 
-async function getCachedSrc(url) {
-  const clean = safeImageUrl(url);
-  if (!clean || clean.startsWith("data:") || clean.startsWith("blob:")) return clean;
-  if (imgObjectUrls.has(clean)) return imgObjectUrls.get(clean);
-  if (imgInflight.has(clean)) return imgInflight.get(clean);
-
+async function cacheInBackground(clean) {
+  if (!clean || !/^https?:\/\//i.test(clean) || imgObjectUrls.has(clean) || imgInflight.has(clean)) return;
   const task = (async () => {
     try {
-      const cachedBlob = await idbGetImage(clean);
-      if (cachedBlob) {
-        const objUrl = URL.createObjectURL(cachedBlob);
-        imgObjectUrls.set(clean, objUrl);
-        return objUrl;
+      const existing = await idbGetImage(clean);
+      if (existing) {
+        imgObjectUrls.set(clean, URL.createObjectURL(existing));
+        return;
       }
       const res = await fetch(clean, { mode: "cors" });
-      if (!res.ok) return clean;
+      if (!res.ok) return;
       const rawBlob = await res.blob();
-      if (!rawBlob.type.startsWith("image/")) return clean;
+      if (!rawBlob.type.startsWith("image/")) return;
       const smallBlob = await compressImageBlob(rawBlob);
       await idbPutImage(clean, smallBlob);
-      const objUrl = URL.createObjectURL(smallBlob);
-      imgObjectUrls.set(clean, objUrl);
-      return objUrl;
-    } catch {
-      return clean;
-    } finally {
+      imgObjectUrls.set(clean, URL.createObjectURL(smallBlob));
+    } catch {} finally {
       imgInflight.delete(clean);
     }
   })();
-
   imgInflight.set(clean, task);
   return task;
+}
+
+async function getCachedSrc(url) {
+  const clean = safeImageUrl(url);
+  if (!clean || clean.startsWith("data:") || clean.startsWith("blob:")) return { src: clean, cached: true };
+  if (imgObjectUrls.has(clean)) return { src: imgObjectUrls.get(clean), cached: true };
+  const cachedBlob = await idbGetImage(clean);
+  if (cachedBlob) {
+    const objUrl = URL.createObjectURL(cachedBlob);
+    imgObjectUrls.set(clean, objUrl);
+    return { src: objUrl, cached: true };
+  }
+  return { src: clean, cached: false };
 }
 
 function collectQuizImageUrls(qs) {
@@ -846,17 +850,24 @@ async function precacheQuizImages(qs) {
   async function worker() {
     while (i < urls.length) {
       const u = urls[i++];
-      await getCachedSrc(u);
+      await cacheInBackground(safeImageUrl(u));
     }
   }
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker()]);
 }
 
 function prefetchAhead(pos) {
   [pos + 1, pos + 2].forEach(p => {
     if (p < order.length) {
       const q = questions[order[p]];
-      if (q) precacheQuizImages([q]);
+      if (q) {
+        collectQuizImageUrls([q]).forEach(u => {
+          const clean = safeImageUrl(u);
+          cacheInBackground(clean);
+          const pre = new Image();
+          pre.src = clean;
+        });
+      }
     }
   });
 }
@@ -868,12 +879,18 @@ function renderActualImageCard(url, alt) {
   const img = document.createElement("img");
   img.alt = alt;
   img.decoding = "async";
+  img.fetchPriority = "high";
 
   const hint = document.createElement("div");
   hint.className = "img-hint";
   hint.textContent = "Tap image to zoom";
 
-  img.onload = () => box.classList.remove("img-loading");
+  img.onload = () => {
+    box.classList.remove("img-loading");
+    if (!img.src.startsWith("blob:") && !img.src.startsWith("data:")) {
+      setTimeout(() => cacheInBackground(safeUrl), 150);
+    }
+  };
   img.onerror = () => {
     box.classList.remove("img-loading");
     box.innerHTML = "";
@@ -891,10 +908,16 @@ function renderActualImageCard(url, alt) {
   };
   box.append(img, hint);
 
-  getCachedSrc(safeUrl).then(resolved => {
-    img.src = resolved;
-    img.onclick = () => openLightbox(resolved);
-  });
+  if (safeUrl.startsWith("data:") || safeUrl.startsWith("blob:") || imgObjectUrls.has(safeUrl)) {
+    const fast = imgObjectUrls.get(safeUrl) || safeUrl;
+    img.src = fast;
+    img.onclick = () => openLightbox(fast);
+  } else {
+    getCachedSrc(safeUrl).then(({ src }) => {
+      img.src = src;
+      img.onclick = () => openLightbox(src);
+    });
+  }
 
   return box;
 }
@@ -1318,7 +1341,7 @@ function startQuiz(rawQuestions, title, category = "", savedId = null, initialBo
 
   renderQuestion();
   saveActiveSession();
-  precacheQuizImages(questions);
+  setTimeout(() => precacheQuizImages(questions), 2500);
 }
 
 function startTimer() {
@@ -1458,9 +1481,14 @@ function renderQuestion() {
         err.textContent = "Image failed to load";
         im.replaceWith(err);
       };
-      getCachedSrc(optSafeUrl).then(resolved => {
-        im.src = resolved;
-        im.onclick = e => { e.stopPropagation(); openLightbox(resolved); };
+      getCachedSrc(optSafeUrl).then(({ src }) => {
+        im.src = src;
+        im.onclick = e => { e.stopPropagation(); openLightbox(src); };
+        im.onload = () => {
+          if (!src.startsWith("blob:") && !src.startsWith("data:")) {
+            setTimeout(() => cacheInBackground(optSafeUrl), 150);
+          }
+        };
       });
       body.appendChild(im);
     }
@@ -1811,7 +1839,7 @@ $("bookmarkBtn").onclick = () => {
   }
   renderQuestion();
   saveActiveSession();
-  precacheQuizImages(questions);
+  setTimeout(() => precacheQuizImages(questions), 2500);
 };
 
 $("prevBtn").onclick = () => {
