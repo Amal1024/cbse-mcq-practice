@@ -136,8 +136,8 @@ details.opts-box[open] .opts-chev{transform:rotate(180deg)}
 .quiz-item:hover{border-color:#4b679e;transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.28)}
 .quiz-item.pinned{border-color:rgba(56,189,248,.45);background:linear-gradient(180deg,#132040,#0d152a)}
 .quiz-head-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
-.pin-btn{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:9px;padding:4px 7px;min-height:28px;font-size:12px}
-.pin-btn:hover{border-color:#38bdf8;color:#f8fafc}
+.pin-btn,.share-btn{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:9px;padding:4px 7px;min-height:28px;font-size:12px}
+.pin-btn:hover,.share-btn:hover{border-color:#38bdf8;color:#f8fafc}
 .pin-btn.active{background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.45);color:#38bdf8}
 .quiz-item:active{transform:scale(.99)}
 .quiz-item:last-child{margin-bottom:0}
@@ -1200,6 +1200,16 @@ function renderSavedList() {
       catBadge.textContent = qz.category;
       headRight.appendChild(catBadge);
     }
+    const shareBtn = document.createElement("button");
+    shareBtn.type = "button";
+    shareBtn.className = "share-btn";
+    shareBtn.title = "Share quiz link";
+    shareBtn.setAttribute("aria-label", "Share quiz link");
+    shareBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`;
+    shareBtn.onclick = e => {
+      e.stopPropagation();
+      shareQuiz(qz);
+    };
     const pinBtn = document.createElement("button");
     pinBtn.type = "button";
     pinBtn.className = "pin-btn" + (qz.pinned ? " active" : "");
@@ -1213,7 +1223,7 @@ function renderSavedList() {
       renderSavedList();
       showToast(qz.pinned ? "Pinned to top" : "Unpinned");
     };
-    headRight.appendChild(pinBtn);
+    headRight.append(shareBtn, pinBtn);
     head.appendChild(headRight);
 
     const meta = document.createElement("div");
@@ -2403,11 +2413,119 @@ if (localStorage.getItem("mcq_web_clean_v2") !== "1") {
   localStorage.setItem("mcq_web_clean_v2", "1");
 }
 
+function bytesToBase64Url(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function base64UrlToBytes(b64) {
+  const pad = b64.length % 4 === 0 ? "" : "=".repeat(4 - (b64.length % 4));
+  const bin = atob(b64.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function encodeQuizShareData(obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  if (typeof CompressionStream === "function") {
+    try {
+      const cs = new CompressionStream("deflate-raw");
+      const writer = cs.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const buf = await new Response(cs.readable).arrayBuffer();
+      return "z." + bytesToBase64Url(new Uint8Array(buf));
+    } catch {}
+  }
+  return "u." + bytesToBase64Url(bytes);
+}
+
+async function decodeQuizShareData(token) {
+  if (!token || token.length < 3) throw new Error("Empty share link");
+  const mode = token.slice(0, 2);
+  const rawBytes = base64UrlToBytes(token.slice(2));
+  if (mode === "z.") {
+    if (typeof DecompressionStream !== "function") throw new Error("Browser cannot decode compressed link");
+    const ds = new DecompressionStream("deflate-raw");
+    const writer = ds.writable.getWriter();
+    writer.write(rawBytes);
+    writer.close();
+    const buf = await new Response(ds.readable).arrayBuffer();
+    return JSON.parse(new TextDecoder().decode(buf));
+  }
+  if (mode === "u.") {
+    return JSON.parse(new TextDecoder().decode(rawBytes));
+  }
+  throw new Error("Unsupported share format");
+}
+
+async function shareQuiz(qz) {
+  try {
+    const payload = toSavedFormat(qz.title, qz.category, normalize(qz));
+    const encoded = await encodeQuizShareData(payload);
+    const shareUrl = `${location.origin}${location.pathname}#share=${encoded}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: qz.title, text: `Practice "${qz.title}" on Axiom`, url: shareUrl });
+        return;
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(shareUrl);
+    } else {
+      fallbackCopy(shareUrl);
+    }
+    showToast("Share link copied!");
+  } catch {
+    showToast("Could not create share link");
+  }
+}
+
+async function openSharedQuizFromHash() {
+  if (!location.hash.startsWith("#share=")) return;
+  const token = location.hash.slice("#share=".length);
+  try {
+    const parsed = await decodeQuizShareData(token);
+    const qs = normalize(parsed);
+    const title = String(parsed.title || "Shared Quiz").trim() || "Shared Quiz";
+    const category = String(parsed.category || "").trim();
+    const firstQ = qs[0]?.question || "";
+    let entry = savedQuizzes.find(q => q.title === title && q.questions?.length === qs.length && (q.questions[0]?.question || "") === firstQ);
+    if (!entry) {
+      entry = {
+        id: "quiz_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        title,
+        category,
+        questions: qs,
+        createdAt: Date.now(),
+        bookmarks: []
+      };
+      savedQuizzes.unshift(entry);
+      persistSavedQuizzes();
+      renderSavedList();
+    }
+    history.replaceState(null, "", location.pathname + location.search);
+    startQuiz(entry.questions, entry.title, entry.category, entry.id, entry.bookmarks || []);
+    showToast("Shared quiz opened & saved!");
+  } catch {
+    history.replaceState(null, "", location.pathname + location.search);
+    showToast("Invalid or incomplete share link");
+  }
+}
+
 $("quizTitleInput").value = "";
 $("quizCatInput").value = "";
 $("jsonInput").value = "";
 renderSavedList();
 checkResumeSession();
+openSharedQuizFromHash();
+window.addEventListener("hashchange", openSharedQuizFromHash);
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
