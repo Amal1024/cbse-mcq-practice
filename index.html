@@ -404,6 +404,19 @@ sub{bottom:-.24em}
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = "mcq_saved_quizzes_v1";
 const SESSION_KEY = "mcq_active_session_v1";
+const SESSIONS_MAP_KEY = "mcq_quiz_sessions_v1";
+
+function loadQuizSessions() {
+  try {
+    const raw = localStorage.getItem(SESSIONS_MAP_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch { return {}; }
+}
+
+function persistQuizSessions(map) {
+  try { localStorage.setItem(SESSIONS_MAP_KEY, JSON.stringify(map)); } catch {}
+}
 
 const SAMPLE_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="150" viewBox="0 0 360 150">' +
@@ -897,10 +910,16 @@ function renderSavedList() {
     return;
   }
 
+  const quizSessions = loadQuizSessions();
+
   filtered.forEach(qz => {
+    const savedSess = quizSessions[qz.id];
+    const hasProgress = Boolean(savedSess?.questions?.length);
     const item = document.createElement("div");
     item.className = "quiz-item";
-    item.onclick = () => startQuiz(qz.questions, qz.title, qz.category, qz.id, qz.bookmarks || []);
+    item.onclick = () => hasProgress
+      ? startQuiz(null, savedSess.quizTitle, savedSess.quizCategory, qz.id, [], savedSess)
+      : startQuiz(qz.questions, qz.title, qz.category, qz.id, qz.bookmarks || []);
 
     const head = document.createElement("div");
     head.className = "quiz-head";
@@ -919,8 +938,10 @@ function renderSavedList() {
     const meta = document.createElement("div");
     meta.className = "quiz-meta";
     const imgCount = qz.questions.filter(q => (q.images && q.images.length) || q.image || q.imageUrl || q.img || (Array.isArray(q.options) && q.options.some(o => o && typeof o === "object" && (o.image || o.imageUrl || o.img)))).length;
+    const progCount = hasProgress ? savedSess.answers.filter(a => a !== null).length : 0;
     meta.innerHTML = `<span>${qz.questions.length} Qs</span>` +
       (imgCount ? `<span>· ${imgCount} with images</span>` : "") +
+      (hasProgress ? `<span class="badge violet">In progress · ${progCount}/${savedSess.questions.length}</span>` : "") +
       (qz.bestPct != null ? `<span class="badge good">Best ${qz.bestPct}%</span>` : "") +
       (qz.bookmarks?.length ? `<span class="badge amber">★ ${qz.bookmarks.length}</span>` : "");
 
@@ -928,11 +949,34 @@ function renderSavedList() {
     actions.className = "btnrow";
     actions.style.marginTop = "6px";
 
-    const playBtn = document.createElement("button");
-    playBtn.className = "primary small";
-    playBtn.textContent = "Play";
-    playBtn.onclick = e => { e.stopPropagation(); startQuiz(qz.questions, qz.title, qz.category, qz.id, qz.bookmarks || []); };
-    actions.appendChild(playBtn);
+    if (hasProgress) {
+      const resumeCardBtn = document.createElement("button");
+      resumeCardBtn.className = "primary small";
+      resumeCardBtn.textContent = "Resume";
+      resumeCardBtn.onclick = e => {
+        e.stopPropagation();
+        startQuiz(null, savedSess.quizTitle, savedSess.quizCategory, qz.id, [], savedSess);
+      };
+
+      const restartCardBtn = document.createElement("button");
+      restartCardBtn.className = "info small";
+      restartCardBtn.textContent = "Restart";
+      restartCardBtn.onclick = e => {
+        e.stopPropagation();
+        const map = loadQuizSessions();
+        delete map[qz.id];
+        persistQuizSessions(map);
+        startQuiz(qz.questions, qz.title, qz.category, qz.id, qz.bookmarks || []);
+      };
+
+      actions.append(resumeCardBtn, restartCardBtn);
+    } else {
+      const playBtn = document.createElement("button");
+      playBtn.className = "primary small";
+      playBtn.textContent = "Play";
+      playBtn.onclick = e => { e.stopPropagation(); startQuiz(qz.questions, qz.title, qz.category, qz.id, qz.bookmarks || []); };
+      actions.appendChild(playBtn);
+    }
 
     if (qz.bookmarks?.length) {
       const bmPlayBtn = document.createElement("button");
@@ -970,6 +1014,15 @@ function renderSavedList() {
       if (!confirm(`Delete "${qz.title}"?`)) return;
       savedQuizzes = savedQuizzes.filter(x => x.id !== qz.id);
       persistSavedQuizzes();
+      const map = loadQuizSessions();
+      if (map[qz.id]) { delete map[qz.id]; persistQuizSessions(map); }
+      try {
+        const last = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+        if (last?.activeQuizId === qz.id) {
+          localStorage.removeItem(SESSION_KEY);
+          $("resumeBanner").classList.add("hidden");
+        }
+      } catch {}
       renderSavedList();
       showToast("Quiz deleted from this device");
     };
@@ -1164,18 +1217,31 @@ function updateTimerBadge() {
 }
 
 function saveActiveSession() {
+  const payload = {
+    activeQuizId, quizTitle, quizCategory,
+    questions, order, current, answers,
+    bookmarks: [...bookmarks], examMode,
+    timerSecondsLeft, startedAt
+  };
   try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({
-      activeQuizId, quizTitle, quizCategory,
-      questions, order, current, answers,
-      bookmarks: [...bookmarks], examMode,
-      timerSecondsLeft, startedAt
-    }));
+    localStorage.setItem(SESSION_KEY, JSON.stringify(payload));
+    if (activeQuizId) {
+      const map = loadQuizSessions();
+      map[activeQuizId] = payload;
+      persistQuizSessions(map);
+    }
   } catch {}
 }
 
 function clearActiveSession() {
   localStorage.removeItem(SESSION_KEY);
+  if (activeQuizId) {
+    const map = loadQuizSessions();
+    if (map[activeQuizId]) {
+      delete map[activeQuizId];
+      persistQuizSessions(map);
+    }
+  }
 }
 
 function checkResumeSession() {
