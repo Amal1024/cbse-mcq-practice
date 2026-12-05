@@ -337,7 +337,10 @@ sub{bottom:-.24em}
     <div id="feedback" class="feedback hidden"></div>
 
     <div class="footerbuttons">
-      <button class="secondary" id="quitBtn">Exit</button>
+      <div style="display:flex;gap:8px">
+        <button class="info" id="saveExitBtn" title="Save progress and return home">Save</button>
+        <button class="danger" id="quitBtn" title="End quiz and view final report">Quit</button>
+      </div>
       <div style="display:flex;gap:8px">
         <button class="secondary" id="prevBtn">Prev</button>
         <button class="primary" id="nextBtn">Next</button>
@@ -350,6 +353,7 @@ sub{bottom:-.24em}
     <div class="center">
       <div class="scorebig" id="finalScore"></div>
       <div class="resultline" id="resultLine"></div>
+      <div id="reportBreakdown" class="btnrow" style="justify-content:center;margin:0 0 16px"></div>
       <div class="btnrow" style="justify-content:center">
         <button class="primary" id="restartBtn">Practice Again</button>
         <button class="warn hidden" id="retryWrongBtn">Retry Wrong Only</button>
@@ -358,9 +362,10 @@ sub{bottom:-.24em}
     </div>
     <div class="btnrow" style="margin-top:18px;justify-content:space-between;align-items:center">
       <strong style="font-size:15px">Answer Review</strong>
-      <div style="display:flex;gap:6px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
         <button class="secondary small" id="revAllBtn">All</button>
         <button class="secondary small" id="revWrongBtn">Wrong</button>
+        <button class="secondary small" id="revUnattendedBtn">Unattended</button>
         <button class="secondary small" id="revBmBtn">Bookmarked</button>
       </div>
     </div>
@@ -1401,10 +1406,19 @@ function finishQuiz() {
   $("resultScreen").classList.remove("hidden");
 
   let score = 0;
+  let attended = 0;
+  let wrongCount = 0;
+  let unattended = 0;
   const wrongQs = [];
   questions.forEach((q, i) => {
-    if (answers[i] === q.answer) score++;
-    else wrongQs.push(q);
+    const a = answers[i];
+    if (a === null) {
+      unattended++;
+    } else {
+      attended++;
+      if (a === q.answer) score++;
+      else { wrongCount++; wrongQs.push(q); }
+    }
   });
 
   const pct = Math.round((score / questions.length) * 100);
@@ -1414,6 +1428,11 @@ function finishQuiz() {
 
   $("finalScore").textContent = `${score} / ${questions.length}`;
   $("resultLine").textContent = `${pct}% correct · ${mins}m ${secs}s · ${pct >= 80 ? "Great work!" : pct >= 50 ? "Keep practising!" : "Review and try again!"}`;
+  $("reportBreakdown").innerHTML =
+    `<span class="badge violet">Attended: ${attended}</span>` +
+    `<span class="badge good">Correct: ${score}</span>` +
+    `<span class="badge" style="background:rgba(251,113,133,.16);color:var(--red);border:1px solid rgba(251,113,133,.3)">Wrong: ${wrongCount}</span>` +
+    `<span class="badge amber">Unattended: ${unattended}</span>`;
   $("retryWrongBtn").classList.toggle("hidden", wrongQs.length === 0);
   $("retryWrongBtn").onclick = () => startQuiz(wrongQs, `${quizTitle} (Retry Wrong)`, quizCategory, null, []);
 
@@ -1440,7 +1459,8 @@ function renderReview() {
     const a = answers[i];
     const ok = a === q.answer;
     const bm = bookmarks.has(i);
-    if (reviewFilter === "wrong" && ok) return;
+    if (reviewFilter === "wrong" && (a === null || ok)) return;
+    if (reviewFilter === "unattended" && a !== null) return;
     if (reviewFilter === "bm" && !bm) return;
     shown++;
 
@@ -1668,13 +1688,18 @@ $("nextBtn").onclick = () => {
     finishQuiz();
   }
 };
-$("quitBtn").onclick = () => {
+$("saveExitBtn").onclick = () => {
   stopTimer();
+  saveActiveSession();
   $("quizScreen").classList.add("hidden");
   $("homeScreen").classList.remove("hidden");
   switchTab("saved");
   renderSavedList();
   checkResumeSession();
+  showToast("Progress saved! Resume anytime.");
+};
+$("quitBtn").onclick = () => {
+  finishQuiz();
 };
 
 $("restartBtn").onclick = () => startQuiz(questions, quizTitle, quizCategory, activeQuizId, [...bookmarks]);
@@ -1686,6 +1711,7 @@ $("homeBtn").onclick = () => {
 };
 $("revAllBtn").onclick = () => { reviewFilter = "all"; renderReview(); };
 $("revWrongBtn").onclick = () => { reviewFilter = "wrong"; renderReview(); };
+$("revUnattendedBtn").onclick = () => { reviewFilter = "unattended"; renderReview(); };
 $("revBmBtn").onclick = () => { reviewFilter = "bm"; renderReview(); };
 
 $("navOpenBtn").onclick = openNavigator;
@@ -1698,7 +1724,7 @@ window.__handleAndroidBack = () => {
   if (!$("unsavedModal").classList.contains("hidden")) { $("unsavedModal").classList.add("hidden"); return true; }
   if (!$("lightboxModal").classList.contains("hidden")) { $("lightboxModal").classList.add("hidden"); return true; }
   if (!$("navModal").classList.contains("hidden")) { $("navModal").classList.add("hidden"); return true; }
-  if (!$("quizScreen").classList.contains("hidden")) { $("quitBtn").click(); return true; }
+  if (!$("quizScreen").classList.contains("hidden")) { $("saveExitBtn").click(); return true; }
   if (!$("resultScreen").classList.contains("hidden")) { $("homeBtn").click(); return true; }
   if (!$("editorPane").classList.contains("hidden")) { requestLeaveEditor(); return true; }
   return false;
