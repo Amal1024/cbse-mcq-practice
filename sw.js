@@ -1,4 +1,4 @@
-const CACHE_NAME = "mcq-studio-shell-v1";
+const CACHE_NAME = "axiom-shell-v1";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

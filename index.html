@@ -9,7 +9,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-192.png">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<title>MCQ Studio</title>
+<title>Axiom</title>
 <style>
 :root{
   --bg:#070b16;--panel:#11192e;--panel2:#192440;--panel3:#233154;
@@ -228,8 +228,8 @@ sub{bottom:-.24em}
         <path d="M44 52 L51 59 L63 45" fill="none" stroke="#f1f5f9" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <div>
-        <h1>MCQ Studio</h1>
-        <p>Device-local quiz library &amp; smart study</p>
+        <h1>Axiom</h1>
+        <p>Minimal study &amp; device-local practice</p>
       </div>
     </div>
     <button class="info small" id="copyPromptBtn" title="Copy universal AI prompt to generate MCQ JSON">Copy Prompt</button>
@@ -1578,7 +1578,7 @@ $("unsavedSaveBtn").onclick = () => {
 $("optTimerOn").onchange = () => {
   $("optTimer").disabled = !$("optTimerOn").checked;
 };
-const AI_MCQ_PROMPT = `You are an expert MCQ Quiz Generator. Your job is to create high-quality multiple-choice questions and output them in the exact JSON format required by the MCQ Studio app.
+const AI_MCQ_PROMPT = `You are an expert MCQ Quiz Generator. Your job is to create high-quality multiple-choice questions and output them in the exact JSON format required by the Axiom app.
 
 STEP 1 — ONLY ASK ONCE IF NO TOPIC IS GIVEN:
 - If the user has NOT yet given any topic, subject, or request, ask ONLY:
@@ -1602,7 +1602,7 @@ IMAGE & DIAGRAM RULES (CRITICAL — NEVER REFUSE):
   - Inside SVG data URIs: use single quotes ('...') for XML attributes, encode '#' as '%23' (e.g. fill='%2334d399'), and NEVER use double quotes or unescaped newlines so the JSON remains 100% valid.
 
 STEP 2 — STRICT VALID JSON OUTPUT:
-Output ONLY a single valid \`\`\`json code block (no trailing commas, no comments, valid JSON.parse() output). MCQ Studio automatically reads "title" and "category" from this JSON:
+Output ONLY a single valid \`\`\`json code block (no trailing commas, no comments, valid JSON.parse() output). Axiom automatically reads "title" and "category" from this JSON:
 {
   "format": "mcq-practice-v1",
   "title": "<Subject - Chapter or Topic>",

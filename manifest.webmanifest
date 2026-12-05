@@ -1,6 +1,6 @@
 {
-  "name": "MCQ Studio",
-  "short_name": "MCQ Studio",
+  "name": "Axiom",
+  "short_name": "Axiom",
   "description": "Device-local MCQ quiz library, image-based questions, and smart offline study.",
   "start_url": "./",
   "scope": "./",
