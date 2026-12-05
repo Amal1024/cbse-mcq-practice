@@ -123,6 +123,8 @@ details.opts-box summary::-webkit-details-marker{display:none}
 .question{font-size:18.5px;font-weight:750;line-height:1.5;margin:0 0 14px;white-space:pre-wrap;word-break:break-word}
 .q-images{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
 .img-box{position:relative;background:#09101d;border:1px solid var(--border);border-radius:14px;overflow:hidden;text-align:center;padding:8px}
+.img-box.img-loading{min-height:110px;background:linear-gradient(90deg,#09101d 25%,#131f38 50%,#09101d 75%);background-size:200% 100%;animation:shimmer 1.2s infinite}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .img-box img{max-width:100%;max-height:280px;object-fit:contain;border-radius:10px;display:block;margin:auto;cursor:zoom-in}
 .img-hint{font-size:11px;color:var(--muted);margin-top:5px}
 .img-err{padding:12px;color:#fda4af;font-size:12px;line-height:1.45;word-break:break-all}
@@ -667,21 +669,159 @@ function safeImageUrl(url) {
   return s;
 }
 
+// Fast Device-Local Compressed Image Cache (IndexedDB + In-Memory ObjectURLs)
+const imgObjectUrls = new Map();
+const imgInflight = new Map();
+let imgDbPromise = null;
+
+function openImgDb() {
+  if (imgDbPromise) return imgDbPromise;
+  imgDbPromise = new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) return reject(new Error("no idb"));
+    const req = indexedDB.open("mcq_img_cache_v1", 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("images")) {
+        db.createObjectStore("images", { keyPath: "url" });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  }).catch(() => null);
+  return imgDbPromise;
+}
+
+async function idbGetImage(url) {
+  const db = await openImgDb();
+  if (!db) return null;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction("images", "readonly");
+      const req = tx.objectStore("images").get(url);
+      req.onsuccess = () => resolve(req.result?.blob || null);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+
+async function idbPutImage(url, blob) {
+  const db = await openImgDb();
+  if (!db || !blob) return;
+  try {
+    const tx = db.transaction("images", "readwrite");
+    tx.objectStore("images").put({ url, blob, ts: Date.now() });
+  } catch {}
+}
+
+async function compressImageBlob(blob) {
+  if (!blob || blob.type === "image/svg+xml" || blob.size < 90 * 1024) return blob;
+  try {
+    const bmp = await createImageBitmap(blob);
+    const maxDim = 1200;
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const out = await new Promise(res => canvas.toBlob(res, "image/webp", 0.84))
+      || await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.84));
+    return out && out.size < blob.size ? out : blob;
+  } catch {
+    return blob;
+  }
+}
+
+async function getCachedSrc(url) {
+  const clean = safeImageUrl(url);
+  if (!clean || clean.startsWith("data:") || clean.startsWith("blob:")) return clean;
+  if (imgObjectUrls.has(clean)) return imgObjectUrls.get(clean);
+  if (imgInflight.has(clean)) return imgInflight.get(clean);
+
+  const task = (async () => {
+    try {
+      const cachedBlob = await idbGetImage(clean);
+      if (cachedBlob) {
+        const objUrl = URL.createObjectURL(cachedBlob);
+        imgObjectUrls.set(clean, objUrl);
+        return objUrl;
+      }
+      const res = await fetch(clean, { mode: "cors" });
+      if (!res.ok) return clean;
+      const rawBlob = await res.blob();
+      if (!rawBlob.type.startsWith("image/")) return clean;
+      const smallBlob = await compressImageBlob(rawBlob);
+      await idbPutImage(clean, smallBlob);
+      const objUrl = URL.createObjectURL(smallBlob);
+      imgObjectUrls.set(clean, objUrl);
+      return objUrl;
+    } catch {
+      return clean;
+    } finally {
+      imgInflight.delete(clean);
+    }
+  })();
+
+  imgInflight.set(clean, task);
+  return task;
+}
+
+function collectQuizImageUrls(qs) {
+  const urls = new Set();
+  (qs || []).forEach(q => {
+    (q.images || []).forEach(im => im?.url && urls.add(im.url));
+    if (q.image) urls.add(q.image);
+    if (q.imageUrl) urls.add(q.imageUrl);
+    if (q.img) urls.add(q.img);
+    if (q.explanationImage) urls.add(q.explanationImage);
+    (q.options || []).forEach(o => {
+      const u = typeof o === "object" ? (o.image || o.imageUrl || o.img) : "";
+      if (u) urls.add(u);
+    });
+  });
+  return [...urls].filter(u => /^https?:\/\//i.test(u));
+}
+
+async function precacheQuizImages(qs) {
+  const urls = collectQuizImageUrls(qs);
+  if (!urls.length) return;
+  let i = 0;
+  async function worker() {
+    while (i < urls.length) {
+      const u = urls[i++];
+      await getCachedSrc(u);
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+}
+
+function prefetchAhead(pos) {
+  [pos + 1, pos + 2].forEach(p => {
+    if (p < order.length) {
+      const q = questions[order[p]];
+      if (q) precacheQuizImages([q]);
+    }
+  });
+}
+
 function renderActualImageCard(url, alt) {
   const safeUrl = safeImageUrl(url);
   const box = document.createElement("div");
-  box.className = "img-box";
+  box.className = "img-box img-loading";
   const img = document.createElement("img");
   img.alt = alt;
-  img.loading = "lazy";
-  img.src = safeUrl;
-  img.onclick = () => openLightbox(safeUrl);
+  img.decoding = "async";
 
   const hint = document.createElement("div");
   hint.className = "img-hint";
   hint.textContent = "Tap image to zoom";
 
+  img.onload = () => box.classList.remove("img-loading");
   img.onerror = () => {
+    box.classList.remove("img-loading");
     box.innerHTML = "";
     const err = document.createElement("div");
     err.className = "img-err";
@@ -696,6 +836,12 @@ function renderActualImageCard(url, alt) {
     box.append(err, retry);
   };
   box.append(img, hint);
+
+  getCachedSrc(safeUrl).then(resolved => {
+    img.src = resolved;
+    img.onclick = () => openLightbox(resolved);
+  });
+
   return box;
 }
 
@@ -915,6 +1061,7 @@ function saveFromEditor() {
     }
     persistSavedQuizzes();
     renderSavedList();
+    precacheQuizImages(formatted.questions);
     $("editorMsg").textContent = `Saved "${title}" (${qs.length} questions)!`;
     $("jsonInput").value = JSON.stringify(formatted, null, 2);
     showToast(`Saved "${title}"`);
@@ -986,6 +1133,7 @@ function startQuiz(rawQuestions, title, category = "", savedId = null, initialBo
 
   renderQuestion();
   saveActiveSession();
+  precacheQuizImages(questions);
 }
 
 function startTimer() {
@@ -1104,15 +1252,18 @@ function renderQuestion() {
       const optSafeUrl = safeImageUrl(opt.image);
       const im = document.createElement("img");
       im.className = "opt-img";
-      im.src = optSafeUrl;
       im.alt = `Option ${String.fromCharCode(65 + i)}`;
-      im.onclick = e => { e.stopPropagation(); openLightbox(optSafeUrl); };
+      im.decoding = "async";
       im.onerror = () => {
         const err = document.createElement("div");
         err.className = "img-err";
         err.textContent = "Image failed to load";
         im.replaceWith(err);
       };
+      getCachedSrc(optSafeUrl).then(resolved => {
+        im.src = resolved;
+        im.onclick = e => { e.stopPropagation(); openLightbox(resolved); };
+      });
       body.appendChild(im);
     }
 
@@ -1136,6 +1287,7 @@ function renderQuestion() {
   $("prevBtn").disabled = current === 0;
   $("nextBtn").textContent = current === questions.length - 1 ? "Finish" : "Next";
   $("nextBtn").disabled = !examMode && !isAnswered;
+  prefetchAhead(current);
 }
 
 function renderFeedback(q, chosen) {
@@ -1426,6 +1578,7 @@ $("bookmarkBtn").onclick = () => {
   }
   renderQuestion();
   saveActiveSession();
+  precacheQuizImages(questions);
 };
 
 $("prevBtn").onclick = () => {
