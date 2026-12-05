@@ -29,10 +29,16 @@ body{
   min-height:100dvh;
   padding-bottom:env(safe-area-inset-bottom);
 }
-@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
-@keyframes qSlide{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:translateX(0)}}
-@keyframes correctPop{0%{transform:scale(.98)}50%{transform:scale(1.015)}100%{transform:scale(1)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes qSlide{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:translateX(0)}}
+@keyframes optIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes modalPop{from{opacity:0;transform:scale(.94) translateY(8px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes scorePop{0%{opacity:0;transform:scale(.7)}65%{transform:scale(1.06)}100%{opacity:1;transform:scale(1)}}
+@keyframes barFlow{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+@keyframes correctPop{0%{transform:scale(.98)}50%{transform:scale(1.02)}100%{transform:scale(1)}}
 @keyframes wrongShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+@keyframes confettiFall{0%{opacity:1;transform:translateY(-20px) rotate(0deg)}100%{opacity:0;transform:translateY(100vh) rotate(540deg)}}
+.confetti-dot{position:fixed;top:-12px;width:9px;height:9px;border-radius:3px;pointer-events:none;z-index:300;animation:confettiFall 2.2s cubic-bezier(.2,.6,.4,1) forwards}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .wrap{width:min(94vw,960px);margin:auto;padding:clamp(12px,2.5vw,30px) clamp(10px,2vw,24px) 56px}
@@ -99,7 +105,8 @@ details.opts-box summary::-webkit-details-marker{display:none}
   background:linear-gradient(180deg,#111a33,#0d152a);
   border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:10px;
   transition:border-color .15s,transform .15s,box-shadow .15s;
-  animation:fadeUp .22s ease-out;
+  animation:fadeUp .28s ease-out both;
+  animation-delay:calc(var(--i,0) * 40ms);
   cursor:pointer
 }
 .quiz-item:hover{border-color:#4b679e;transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.28)}
@@ -122,7 +129,7 @@ details.opts-box summary::-webkit-details-marker{display:none}
 .star-btn{background:var(--panel2);color:var(--muted);border:1px solid var(--border);border-radius:11px;padding:5px 11px;font-size:16px;min-height:34px}
 .star-btn.active{color:var(--amber);border-color:#785b18;background:#322813;animation:correctPop .25s}
 .bar{height:7px;background:#1d2a47;border-radius:999px;overflow:hidden;margin-bottom:16px}
-.bar>div{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--violet));width:0;transition:width .3s cubic-bezier(.4,0,.2,1);border-radius:999px}
+.bar>div{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2),var(--violet),var(--accent));background-size:200% 100%;width:0;transition:width .35s cubic-bezier(.4,0,.2,1);border-radius:999px;animation:barFlow 3s linear infinite}
 .q-animate{animation:qSlide .2s ease-out}
 .question{font-size:18.5px;font-weight:750;line-height:1.5;margin:0 0 14px;white-space:pre-wrap;word-break:break-word}
 .q-images{display:flex;flex-direction:column;gap:10px;margin:0 0 16px}
@@ -169,7 +176,7 @@ details.opts-box summary::-webkit-details-marker{display:none}
 }
 
 /* Result & Review */
-.scorebig{font-size:44px;font-weight:900;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-align:center}
+.scorebig{font-size:44px;font-weight:900;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-align:center;animation:scorePop .42s cubic-bezier(.22,1,.36,1)}
 .center{text-align:center}
 .resultline{color:var(--muted);margin:6px 0 16px;font-size:14px}
 .reviewitem{padding:14px 0;border-bottom:1px solid var(--border);font-size:13.5px;line-height:1.55;word-break:break-word}
@@ -180,7 +187,7 @@ details.opts-box summary::-webkit-details-marker{display:none}
 
 /* Modals */
 .modal{position:fixed;inset:0;background:rgba(4,8,18,.86);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:100;animation:fadeUp .15s ease-out}
-.modal-card{background:var(--panel);border:1px solid var(--border);border-radius:20px;max-width:560px;width:100%;max-height:86dvh;overflow:auto;padding:18px}
+.modal-card{background:var(--panel);border:1px solid var(--border);border-radius:20px;max-width:560px;width:100%;max-height:86dvh;overflow:auto;padding:18px;animation:modalPop .22s cubic-bezier(.22,1,.36,1)}
 .modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
 .modal-head h3{margin:0;font-size:16px}
 .nav-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:8px}
@@ -1066,11 +1073,12 @@ function renderSavedList() {
 
   const quizSessions = loadQuizSessions();
 
-  filtered.forEach(qz => {
+  filtered.forEach((qz, idx) => {
     const savedSess = quizSessions[qz.id];
     const hasProgress = Boolean(savedSess?.questions?.length);
     const item = document.createElement("div");
     item.className = "quiz-item";
+    item.style.setProperty("--i", Math.min(idx, 8));
     item.onclick = () => hasProgress
       ? startQuiz(null, savedSess.quizTitle, savedSess.quizCategory, qz.id, [], savedSess)
       : startQuiz(qz.questions, qz.title, qz.category, qz.id, qz.bookmarks || []);
@@ -1456,6 +1464,10 @@ function renderQuestion() {
   q.options.forEach((opt, i) => {
     const b = document.createElement("button");
     b.className = "option";
+    if (!isAnswered) {
+      b.style.animation = "optIn .22s ease-out both";
+      b.style.animationDelay = `${i * 40}ms`;
+    }
     const letter = document.createElement("span");
     letter.className = "letter";
     letter.textContent = String.fromCharCode(65 + i);
@@ -1547,6 +1559,20 @@ function selectAnswer(choice) {
   renderQuestion();
 }
 
+function launchConfetti() {
+  const colors = ["#34d399", "#38bdf8", "#a78bfa", "#fbbf24", "#fb7185"];
+  for (let i = 0; i < 28; i++) {
+    const d = document.createElement("div");
+    d.className = "confetti-dot";
+    d.style.left = Math.random() * 100 + "vw";
+    d.style.background = colors[i % colors.length];
+    d.style.animationDelay = (Math.random() * 0.45) + "s";
+    d.style.animationDuration = (1.6 + Math.random() * 1.1) + "s";
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 2900);
+  }
+}
+
 function finishQuiz() {
   stopTimer();
   clearActiveSession();
@@ -1570,6 +1596,7 @@ function finishQuiz() {
   });
 
   const pct = Math.round((score / questions.length) * 100);
+  if (pct >= 70) launchConfetti();
   const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
   const mins = Math.floor(elapsedSec / 60);
   const secs = elapsedSec % 60;
