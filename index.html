@@ -136,9 +136,16 @@ details.opts-box[open] .opts-chev{transform:rotate(180deg)}
 .quiz-item:hover{border-color:#4b679e;transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.28)}
 .quiz-item.pinned{border-color:rgba(56,189,248,.45);background:linear-gradient(180deg,#132040,#0d152a)}
 .quiz-head-right{display:flex;align-items:center;gap:6px;flex-shrink:0}
-.pin-btn,.share-btn{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:9px;padding:4px 7px;min-height:28px;font-size:12px}
-.pin-btn:hover,.share-btn:hover{border-color:#38bdf8;color:#f8fafc}
+.pin-btn,.share-btn,.more-btn{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:9px;padding:4px 7px;min-height:28px;font-size:12px}
+.pin-btn:hover,.share-btn:hover,.more-btn:hover{border-color:#38bdf8;color:#f8fafc}
 .pin-btn.active{background:rgba(56,189,248,.16);border-color:rgba(56,189,248,.45);color:#38bdf8}
+.quiz-item.menu-open{position:relative;z-index:20}
+.more-wrap{position:relative}
+.quiz-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:132px;background:#0e172f;border:1px solid var(--border);border-radius:12px;padding:5px;box-shadow:0 12px 28px rgba(0,0,0,.48);z-index:30;display:flex;flex-direction:column;gap:2px}
+.quiz-menu button{width:100%;justify-content:flex-start;background:transparent;color:var(--text);padding:8px 10px;min-height:34px;font-size:12.5px;border-radius:8px;font-weight:600}
+.quiz-menu button:hover{background:#182649}
+.quiz-menu button.danger-item{color:#fda4af}
+.quiz-menu button.danger-item:hover{background:rgba(244,63,94,.16)}
 .quiz-item:active{transform:scale(.99)}
 .quiz-item:last-child{margin-bottom:0}
 .empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:28px 14px;font-size:13.5px;line-height:1.6}
@@ -1132,6 +1139,12 @@ function openHistoryReport(entry) {
   renderReview();
 }
 
+function closeAllQuizMenus() {
+  document.querySelectorAll(".quiz-menu").forEach(m => m.classList.add("hidden"));
+  document.querySelectorAll(".quiz-item.menu-open").forEach(c => c.classList.remove("menu-open"));
+}
+document.addEventListener("click", closeAllQuizMenus);
+
 function renderSavedList() {
   $("savedCount").textContent = savedQuizzes.length;
   const cats = [...new Set(savedQuizzes.map(q => q.category).filter(Boolean))].sort();
@@ -1223,7 +1236,70 @@ function renderSavedList() {
       renderSavedList();
       showToast(qz.pinned ? "Pinned to top" : "Unpinned");
     };
-    headRight.append(shareBtn, pinBtn);
+    const moreWrap = document.createElement("div");
+    moreWrap.className = "more-wrap";
+    const moreBtn = document.createElement("button");
+    moreBtn.type = "button";
+    moreBtn.className = "more-btn";
+    moreBtn.title = "More options";
+    moreBtn.setAttribute("aria-label", "More options");
+    moreBtn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>`;
+    const menu = document.createElement("div");
+    menu.className = "quiz-menu hidden";
+    menu.onclick = e => e.stopPropagation();
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.textContent = "Edit Quiz";
+    editBtn.onclick = e => {
+      e.stopPropagation();
+      closeAllQuizMenus();
+      editingQuizId = qz.id;
+      $("editMetaRow").classList.remove("hidden");
+      $("quizTitleInput").value = qz.title;
+      $("quizCatInput").value = qz.category || "";
+      $("jsonInput").value = JSON.stringify(toSavedFormat(qz.title, qz.category, normalize(qz)), null, 2);
+      $("editorMsg").textContent = `Editing "${qz.title}". Click Save Quiz to update.`;
+      $("error").textContent = "";
+      editorSnapshot = getEditorState();
+      switchTab("editor");
+    };
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "danger-item";
+    delBtn.textContent = "Delete Quiz";
+    delBtn.onclick = e => {
+      e.stopPropagation();
+      closeAllQuizMenus();
+      if (!confirm(`Delete "${qz.title}"?`)) return;
+      savedQuizzes = savedQuizzes.filter(x => x.id !== qz.id);
+      persistSavedQuizzes();
+      const map = loadQuizSessions();
+      if (map[qz.id]) { delete map[qz.id]; persistQuizSessions(map); }
+      try {
+        const last = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+        if (last?.activeQuizId === qz.id) {
+          localStorage.removeItem(SESSION_KEY);
+          $("resumeBanner").classList.add("hidden");
+        }
+      } catch {}
+      renderSavedList();
+      showToast("Quiz deleted from this device");
+    };
+
+    menu.append(editBtn, delBtn);
+    moreBtn.onclick = e => {
+      e.stopPropagation();
+      const willOpen = menu.classList.contains("hidden");
+      closeAllQuizMenus();
+      if (willOpen) {
+        menu.classList.remove("hidden");
+        item.classList.add("menu-open");
+      }
+    };
+    moreWrap.append(moreBtn, menu);
+    headRight.append(shareBtn, pinBtn, moreWrap);
     head.appendChild(headRight);
 
     const meta = document.createElement("div");
@@ -1280,44 +1356,6 @@ function renderSavedList() {
       actions.appendChild(bmPlayBtn);
     }
 
-    const editBtn = document.createElement("button");
-    editBtn.className = "secondary small";
-    editBtn.textContent = "Edit";
-    editBtn.onclick = e => {
-      e.stopPropagation();
-      editingQuizId = qz.id;
-      $("editMetaRow").classList.remove("hidden");
-      $("quizTitleInput").value = qz.title;
-      $("quizCatInput").value = qz.category || "";
-      $("jsonInput").value = JSON.stringify(toSavedFormat(qz.title, qz.category, normalize(qz)), null, 2);
-      $("editorMsg").textContent = `Editing "${qz.title}". Click Save Quiz to update.`;
-      $("error").textContent = "";
-      editorSnapshot = getEditorState();
-      switchTab("editor");
-    };
-
-    const delBtn = document.createElement("button");
-    delBtn.className = "danger small";
-    delBtn.textContent = "Delete";
-    delBtn.onclick = e => {
-      e.stopPropagation();
-      if (!confirm(`Delete "${qz.title}"?`)) return;
-      savedQuizzes = savedQuizzes.filter(x => x.id !== qz.id);
-      persistSavedQuizzes();
-      const map = loadQuizSessions();
-      if (map[qz.id]) { delete map[qz.id]; persistQuizSessions(map); }
-      try {
-        const last = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-        if (last?.activeQuizId === qz.id) {
-          localStorage.removeItem(SESSION_KEY);
-          $("resumeBanner").classList.add("hidden");
-        }
-      } catch {}
-      renderSavedList();
-      showToast("Quiz deleted from this device");
-    };
-
-    actions.append(editBtn, delBtn);
     item.append(head, meta, actions);
     list.appendChild(item);
   });
