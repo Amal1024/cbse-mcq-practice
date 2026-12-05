@@ -1643,7 +1643,11 @@ function selectAnswer(choice) {
   const qIdx = order[current];
   answers[qIdx] = choice;
   if (!examMode) {
-    streak = choice === questions[qIdx].answer ? streak + 1 : 0;
+    const isCorrect = choice === questions[qIdx].answer;
+    streak = isCorrect ? streak + 1 : 0;
+    if (!isCorrect && navigator.vibrate) {
+      try { navigator.vibrate([45, 40, 45]); } catch {}
+    }
   }
   saveActiveSession();
   renderQuestion();
