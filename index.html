@@ -69,9 +69,12 @@ input[type=text],input[type=number],input[type=url],select,textarea{
 textarea{min-height:190px;font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}
 input:focus,textarea:focus,select:focus{border-color:var(--accent2);box-shadow:0 0 0 3px rgba(56,189,248,.14)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.filter-row{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin-bottom:8px}
 @media(max-width:540px){
   .row2{grid-template-columns:1fr}
-  input[type=text],input[type=number],input[type=url],select,textarea{font-size:16px}
+  .filter-row input,.filter-row select{padding:8px 10px;font-size:13.5px;border-radius:10px}
+  details.opts-box{padding:7px 10px;margin-top:4px;border-radius:11px}
+  details.opts-box summary{font-size:12px}
 }
 button{
   border:0;border-radius:12px;padding:11px 15px;font-weight:700;font-size:13.5px;
@@ -257,11 +260,11 @@ sub{bottom:-.24em}
   <section id="homeScreen">
     <!-- SAVED QUIZZES -->
     <div id="savedPane" class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
         <strong style="font-size:15px">Saved Quizzes (<span id="savedCount">0</span>)</strong>
       </div>
-      <div class="row2">
-        <input type="text" id="searchSaved" placeholder="Search saved quizzes...">
+      <div class="filter-row">
+        <input type="text" id="searchSaved" placeholder="Search quizzes...">
         <select id="filterCategory">
           <option value="">All categories</option>
         </select>
