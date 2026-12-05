@@ -381,6 +381,23 @@ sub{bottom:-.24em}
   </div>
 </div>
 
+<!-- UNSAVED CHANGES MODAL -->
+<div id="unsavedModal" class="modal hidden">
+  <div class="modal-card" style="max-width:420px">
+    <div class="modal-head">
+      <h3>Unsaved Changes</h3>
+    </div>
+    <p class="tip" style="margin:0 0 16px;font-size:13px;color:var(--text)">
+      You have unsaved changes in the JSON editor. Do you want to save them before returning to Home?
+    </p>
+    <div class="btnrow" style="justify-content:flex-end">
+      <button class="secondary small" id="unsavedCancelBtn">Keep Editing</button>
+      <button class="danger small" id="unsavedDiscardBtn">Discard</button>
+      <button class="primary small" id="unsavedSaveBtn">Save &amp; Return</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = "mcq_saved_quizzes_v1";
@@ -423,6 +440,15 @@ const sampleQuiz = {
 
 let savedQuizzes = loadSavedQuizzes();
 let editingQuizId = null;
+let editorSnapshot = "";
+
+function getEditorState() {
+  return JSON.stringify({
+    t: $("quizTitleInput").value,
+    c: $("quizCatInput").value,
+    j: $("jsonInput").value
+  });
+}
 
 // Active quiz state
 let activeQuizId = null;
@@ -786,6 +812,7 @@ function renderSavedList() {
       $("jsonInput").value = JSON.stringify(toSavedFormat(qz.title, qz.category, normalize(qz)), null, 2);
       $("editorMsg").textContent = `Editing "${qz.title}". Click Save Quiz to update.`;
       $("error").textContent = "";
+      editorSnapshot = getEditorState();
       switchTab("editor");
     };
 
@@ -1270,9 +1297,37 @@ $("openEditorBtn").onclick = () => {
   $("jsonInput").value = "";
   $("error").textContent = "";
   $("editorMsg").textContent = "";
+  editorSnapshot = getEditorState();
   switchTab("editor");
 };
-$("backToSavedBtn").onclick = () => switchTab("saved");
+
+function requestLeaveEditor() {
+  const hasChanges = getEditorState() !== editorSnapshot && (editingQuizId !== null || $("jsonInput").value.trim() !== "");
+  if (hasChanges) {
+    $("unsavedModal").classList.remove("hidden");
+    return;
+  }
+  editingQuizId = null;
+  $("editMetaRow").classList.add("hidden");
+  switchTab("saved");
+}
+
+$("backToSavedBtn").onclick = requestLeaveEditor;
+$("unsavedCancelBtn").onclick = () => $("unsavedModal").classList.add("hidden");
+$("unsavedDiscardBtn").onclick = () => {
+  $("unsavedModal").classList.add("hidden");
+  editingQuizId = null;
+  $("editMetaRow").classList.add("hidden");
+  switchTab("saved");
+  showToast("Changes discarded");
+};
+$("unsavedSaveBtn").onclick = () => {
+  $("unsavedModal").classList.add("hidden");
+  if (saveFromEditor()) {
+    editorSnapshot = getEditorState();
+    switchTab("saved");
+  }
+};
 $("optTimerOn").onchange = () => {
   $("optTimer").disabled = !$("optTimerOn").checked;
 };
@@ -1416,10 +1471,12 @@ $("lightboxModal").onclick = e => { if (e.target === $("lightboxModal")) $("ligh
 $("discardResumeBtn").onclick = () => { clearActiveSession(); $("resumeBanner").classList.add("hidden"); };
 
 window.__handleAndroidBack = () => {
+  if (!$("unsavedModal").classList.contains("hidden")) { $("unsavedModal").classList.add("hidden"); return true; }
   if (!$("lightboxModal").classList.contains("hidden")) { $("lightboxModal").classList.add("hidden"); return true; }
   if (!$("navModal").classList.contains("hidden")) { $("navModal").classList.add("hidden"); return true; }
   if (!$("quizScreen").classList.contains("hidden")) { $("quitBtn").click(); return true; }
   if (!$("resultScreen").classList.contains("hidden")) { $("homeBtn").click(); return true; }
+  if (!$("editorPane").classList.contains("hidden")) { requestLeaveEditor(); return true; }
   return false;
 };
 
