@@ -315,10 +315,11 @@ sub{bottom:-.24em}
           <div class="setting-row">
             <div class="setting-info">
               <span class="setting-name">Timer</span>
-              <span class="setting-desc">Countdown in min (min 10s)</span>
+              <span class="setting-desc">Countdown in seconds (min 10s)</span>
             </div>
-            <div style="display:flex;align-items:center;gap:8px">
-              <input type="number" id="optTimer" min="0.17" max="180" step="any" value="15" disabled style="width:60px;padding:5px 6px;text-align:center;font-size:13px">
+            <div style="display:flex;align-items:center;gap:6px">
+              <input type="number" id="optTimer" min="10" max="10800" step="10" value="300" disabled style="width:66px;padding:5px 6px;text-align:center;font-size:13px">
+              <span style="font-size:11.5px;color:var(--muted)">s</span>
               <label class="sw"><input type="checkbox" id="optTimerOn"><span class="sw-track"></span></label>
             </div>
           </div>
@@ -1902,8 +1903,8 @@ $("unsavedSaveBtn").onclick = () => {
   }
 };
 function getTimerSeconds() {
-  const mins = Number($("optTimer").value) || 0;
-  return Math.max(10, Math.round(mins * 60));
+  const secs = Number($("optTimer").value) || 0;
+  return Math.max(10, Math.round(secs));
 }
 
 function updateSettingsSummary() {
@@ -1912,7 +1913,7 @@ function updateSettingsSummary() {
   if ($("optAutoNext").checked) parts.push("Auto-Next");
   if ($("optTimerOn").checked) {
     const secs = getTimerSeconds();
-    parts.push(secs < 60 ? `${secs}s` : `${+(secs / 60).toFixed(1)}m`);
+    parts.push(`${secs}s`);
   }
   if (selectedNegMark > 0) parts.push(`-${selectedNegMark}`);
   $("settingsSummary").textContent = parts.length ? parts.join(" · ") : "Standard";
@@ -1923,8 +1924,8 @@ $("optAutoNext").onchange = updateSettingsSummary;
 $("optTimer").oninput = updateSettingsSummary;
 $("optTimer").onchange = () => {
   const raw = Number($("optTimer").value);
-  if (!raw || raw * 60 < 10) {
-    $("optTimer").value = "0.17";
+  if (!raw || raw < 10) {
+    $("optTimer").value = "10";
     showToast("Minimum timer is 10 seconds");
   }
   updateSettingsSummary();
