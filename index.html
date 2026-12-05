@@ -750,19 +750,6 @@ function renderSavedList() {
       switchTab("editor");
     };
 
-    const exportBtn = document.createElement("button");
-    exportBtn.className = "secondary small";
-    exportBtn.textContent = "Copy JSON";
-    exportBtn.onclick = () => exportQuizJson(toSavedFormat(qz.title, qz.category, normalize(qz)), qz.title);
-
-    const dlBtn = document.createElement("button");
-    dlBtn.className = "secondary small";
-    dlBtn.textContent = "Download";
-    dlBtn.onclick = () => {
-      downloadFallback(JSON.stringify(toSavedFormat(qz.title, qz.category, normalize(qz)), null, 2), qz.title);
-      showToast(`Downloaded "${qz.title}.json"`);
-    };
-
     const delBtn = document.createElement("button");
     delBtn.className = "danger small";
     delBtn.textContent = "Delete";
@@ -774,7 +761,7 @@ function renderSavedList() {
       showToast("Quiz deleted from this device");
     };
 
-    actions.append(editBtn, exportBtn, dlBtn, delBtn);
+    actions.append(editBtn, delBtn);
     item.append(head, meta, actions);
     list.appendChild(item);
   });
@@ -1348,6 +1335,7 @@ $("quitBtn").onclick = () => {
   stopTimer();
   $("quizScreen").classList.add("hidden");
   $("homeScreen").classList.remove("hidden");
+  switchTab("saved");
   renderSavedList();
   checkResumeSession();
 };
@@ -1356,6 +1344,7 @@ $("restartBtn").onclick = () => startQuiz(questions, quizTitle, quizCategory, ac
 $("homeBtn").onclick = () => {
   $("resultScreen").classList.add("hidden");
   $("homeScreen").classList.remove("hidden");
+  switchTab("saved");
   renderSavedList();
 };
 $("revAllBtn").onclick = () => { reviewFilter = "all"; renderReview(); };
