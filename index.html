@@ -1574,7 +1574,7 @@ $("unsavedSaveBtn").onclick = () => {
 $("optTimerOn").onchange = () => {
   $("optTimer").disabled = !$("optTimerOn").checked;
 };
-const AI_MCQ_PROMPT = `You are an expert MCQ Quiz Generator. Your job is to create high-quality multiple-choice questions and output them in the exact JSON format required by the MCQ Practice app.
+const AI_MCQ_PROMPT = `You are an expert MCQ Quiz Generator. Your job is to create high-quality multiple-choice questions and output them in the exact JSON format required by the MCQ Studio app.
 
 STEP 1 — ONLY ASK ONCE IF NO TOPIC IS GIVEN:
 - If the user has NOT yet given any topic, subject, or request, ask ONLY:
@@ -1589,20 +1589,20 @@ STEP 1 — ONLY ASK ONCE IF NO TOPIC IS GIVEN:
 
 IMAGE & DIAGRAM RULES (CRITICAL — NEVER REFUSE):
 - Image & diagram questions are ALWAYS enabled. NEVER ask the user if they want image questions, and NEVER refuse or say you cannot verify image URLs.
-- When image questions are requested or helpful (flags, landmarks, maps, circuits, graphs, shapes, logos, chemical structures, anatomy):
+- When image questions are requested or helpful (flags, landmarks, maps, circuits, graphs, shapes, logos, chemical structures, anatomy, lens ray diagrams):
   - If you have live web search, you may use verified direct image URLs.
   - Otherwise, ALWAYS generate crisp, detailed, self-contained inline SVG illustrations as a data URI in "image":
     "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 360 180'>...</svg>"
-  - For "which diagram is correct?" questions (e.g., lens ray diagrams, circuits, graphs, flags, chemical structures), you can ALSO put images inside "options" using objects:
+  - For "which diagram is correct?" questions (e.g., lens ray diagrams, circuits, graphs, flags), you can ALSO put images inside "options" using objects:
     {"text": "Optional label", "image": "data:image/svg+xml;utf8,<svg ...>...</svg>"}
   - Inside SVG data URIs: use single quotes ('...') for XML attributes, encode '#' as '%23' (e.g. fill='%2334d399'), and NEVER use double quotes or unescaped newlines so the JSON remains 100% valid.
 
 STEP 2 — STRICT VALID JSON OUTPUT:
-Output ONLY a single valid \`\`\`json code block (no trailing commas, no comments, valid JSON.parse() output):
+Output ONLY a single valid \`\`\`json code block (no trailing commas, no comments, valid JSON.parse() output). MCQ Studio automatically reads "title" and "category" from this JSON:
 {
   "format": "mcq-practice-v1",
-  "title": "<Subject or Topic>",
-  "category": "<Category>",
+  "title": "<Subject - Chapter or Topic>",
+  "category": "<Subject or Category>",
   "questions": [
     {
       "question": "Clear, unambiguous question text",
@@ -1615,7 +1615,7 @@ Output ONLY a single valid \`\`\`json code block (no trailing commas, no comment
 }
 VALIDATION RULES:
 1. "questions" must be non-empty and match the requested/auto-determined count.
-2. Every question needs "question" (string), "options" (4 distinct strings), "answer" (0-based integer 0, 1, 2, or 3 — NEVER 1-based), and "explanation".
+2. Every question needs "question" (string), "options" (4 distinct strings, OR 4 {"text","image"} objects), "answer" (0-based integer 0, 1, 2, or 3 — NEVER 1-based), and "explanation".
 3. Vary "answer" naturally across 0, 1, 2, and 3.
 4. Write formulas cleanly without LaTeX $...$ or backslashes (e.g. H2O, MnO4^-, Fe^2+, ->, 10^-19, Delta, lambda, epsilon0, mu0, pi, sqrt(x)).`;
 
@@ -1733,7 +1733,7 @@ window.__handleAndroidBack = () => {
 window.addEventListener("keydown", e => {
   if (e.key === "Escape") { window.__handleAndroidBack(); return; }
   if ($("quizScreen").classList.contains("hidden")) return;
-  if (!$("lightboxModal").classList.contains("hidden") || !$("navModal").classList.contains("hidden") || !$("helpModal").classList.contains("hidden")) return;
+  if (!$("lightboxModal").classList.contains("hidden") || !$("navModal").classList.contains("hidden") || !$("unsavedModal").classList.contains("hidden")) return;
   const k = e.key.toLowerCase();
   const idxMap = { "1": 0, "2": 1, "3": 2, "4": 3, "a": 0, "b": 1, "c": 2, "d": 3 };
   if (k in idxMap) {
