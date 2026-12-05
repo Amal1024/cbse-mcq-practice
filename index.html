@@ -149,10 +149,7 @@ sub{bottom:-.24em}
         <p>Saved quiz library &amp; image-link questions</p>
       </div>
     </div>
-    <div style="display:flex;gap:6px;align-items:center">
-      <button class="secondary small" id="copyFormatBtn" title="Copy JSON format template">Copy</button>
-      <button class="secondary small" id="helpBtn">Format Guide</button>
-    </div>
+    <button class="info small" id="copyPromptBtn" title="Copy universal AI prompt to generate MCQ JSON">Copy Prompt</button>
   </header>
 
   <div id="resumeBanner" class="resume-banner hidden">
@@ -366,34 +363,6 @@ sub{bottom:-.24em}
     <div style="margin-top:10px">
       <button class="secondary small" id="lightboxCloseBtn">Close Preview</button>
     </div>
-  </div>
-</div>
-
-<!-- JSON FORMAT GUIDE MODAL -->
-<div id="helpModal" class="modal hidden">
-  <div class="modal-card">
-    <div class="modal-head">
-      <h3>Quiz &amp; Image URL Format</h3>
-      <button class="secondary small" id="helpCloseBtn">Close</button>
-    </div>
-    <p class="tip" style="margin-top:0">
-      Save quizzes in <code>mcq-practice-v1</code> format. Any question can include an image URL via <code>image</code>, <code>imageUrl</code>, <code>img</code>, <code>images</code>, Markdown <code>![alt](url)</code>, or a direct image URL in the question text.
-    </p>
-<pre>{
-  "format": "mcq-practice-v1",
-  "title": "Science &amp; Diagrams",
-  "category": "Science",
-  "questions": [
-    {
-      "question": "Identify this shape:",
-      "image": "https://example.com/diagram.png",
-      "options": ["Circle", "Triangle", "Square", "Hexagon"],
-      "answer": 1,
-      "explanation": "It has 3 sides.",
-      "explanationImage": "https://example.com/solution.png"
-    }
-  ]
-}</pre>
   </div>
 </div>
 
@@ -1291,26 +1260,64 @@ $("backToSavedBtn").onclick = () => switchTab("saved");
 $("optTimerOn").onchange = () => {
   $("optTimer").disabled = !$("optTimerOn").checked;
 };
-$("copyFormatBtn").onclick = () => {
-  const template = JSON.stringify({
-    format: "mcq-practice-v1",
-    title: "My Quiz",
-    category: "Subject",
-    questions: [{
-      question: "Sample question?",
-      image: "https://example.com/image.png",
-      options: ["Option A", "Option B", "Option C", "Option D"],
-      answer: 0,
-      explanation: "Short explanation."
-    }]
-  }, null, 2);
+const AI_MCQ_PROMPT = `You are an expert MCQ Quiz Generator. Your job is to create high-quality multiple-choice questions and output them in the exact JSON format required by the MCQ Practice app.
+
+STEP 1 — ASK FIRST (DO NOT GENERATE JSON YET):
+Before generating any questions or JSON, greet the user briefly and ask them these questions, then WAIT for their reply:
+1. Which class / grade / exam are you studying for? (e.g., Class 12, Class 10, NEET, JEE, University)
+2. Which syllabus / board? (e.g., CBSE, NCERT, ICSE, State Board, IB)
+3. Which subject and chapter?
+4. Any specific topic(s) within the chapter, or difficulty level (Easy / Medium / Hard / Exam-level)? (optional)
+5. How many MCQs do you want? (e.g., 10, 20, 50)
+6. Do any questions need image URLs/diagrams? (optional — only include images if the user provides or requests verified image links)
+
+STEP 2 — GENERATE STRICT VALID JSON (ONLY AFTER USER REPLIES):
+Once the user answers, generate the requested MCQs following EVERY rule below with ZERO syntax errors:
+- Output ONLY a single valid \`\`\`json code block (no trailing commas, no comments, properly escaped quotes and newlines, valid JSON.parse() output).
+- Use this exact schema:
+{
+  "format": "mcq-practice-v1",
+  "title": "<Subject - Chapter>",
+  "category": "<Subject>",
+  "questions": [
+    {
+      "question": "Clear, unambiguous question text",
+      "options": ["Option A", "Option B", "Option C", "Option D"],
+      "answer": 0,
+      "explanation": "Short, accurate explanation of why this option is correct."
+    }
+  ]
+}
+- STRICT VALIDATION RULES:
+  1. "questions" must be a non-empty array with the exact number of questions requested.
+  2. Every question must have "question" (non-empty string), "options" (array of 4 distinct strings), "answer" (0-based integer: 0, 1, 2, or 3 — NEVER 1-based), and "explanation" (concise string).
+  3. Vary "answer" indices naturally across 0, 1, 2, and 3.
+  4. Never use LaTeX $...$ or backslashes in formulas; write chemical/physics notation cleanly like H2O, MnO4^-, Fe^2+, ->, 10^-19, Delta, lambda, epsilon0, mu0, pi, sqrt(x) — the app automatically formats subscripts, superscripts, arrows, and Greek symbols.
+  5. Only add optional "image": "https://..." or "explanationImage": "https://..." if the user explicitly asked for or provided real image URLs. Never invent fake URLs.`;
+
+$("copyPromptBtn").onclick = () => {
+  const done = () => {
+    $("copyPromptBtn").textContent = "Copied!";
+    showToast("AI Prompt copied! Paste it into any AI.");
+    setTimeout(() => { $("copyPromptBtn").textContent = "Copy Prompt"; }, 1800);
+  };
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(template).then(() => {
-      $("copyFormatBtn").textContent = "Copied!";
-      setTimeout(() => { $("copyFormatBtn").textContent = "Copy"; }, 1500);
-    });
+    navigator.clipboard.writeText(AI_MCQ_PROMPT).then(done).catch(() => fallbackCopy(AI_MCQ_PROMPT, done));
+  } else {
+    fallbackCopy(AI_MCQ_PROMPT, done);
   }
 };
+
+function fallbackCopy(text, cb) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand("copy"); if (cb) cb(); } catch {}
+  ta.remove();
+}
 $("searchSaved").oninput = renderSavedList;
 $("filterCategory").onchange = renderSavedList;
 
@@ -1449,14 +1456,11 @@ $("navOpenBtn").onclick = openNavigator;
 $("navCloseBtn").onclick = () => $("navModal").classList.add("hidden");
 $("lightboxCloseBtn").onclick = () => $("lightboxModal").classList.add("hidden");
 $("lightboxModal").onclick = e => { if (e.target === $("lightboxModal")) $("lightboxModal").classList.add("hidden"); };
-$("helpBtn").onclick = () => $("helpModal").classList.remove("hidden");
-$("helpCloseBtn").onclick = () => $("helpModal").classList.add("hidden");
 $("discardResumeBtn").onclick = () => { clearActiveSession(); $("resumeBanner").classList.add("hidden"); };
 
 window.__handleAndroidBack = () => {
   if (!$("lightboxModal").classList.contains("hidden")) { $("lightboxModal").classList.add("hidden"); return true; }
   if (!$("navModal").classList.contains("hidden")) { $("navModal").classList.add("hidden"); return true; }
-  if (!$("helpModal").classList.contains("hidden")) { $("helpModal").classList.add("hidden"); return true; }
   if (!$("quizScreen").classList.contains("hidden")) { $("quitBtn").click(); return true; }
   if (!$("resultScreen").classList.contains("hidden")) { $("homeBtn").click(); return true; }
   return false;
