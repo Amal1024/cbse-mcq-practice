@@ -232,10 +232,7 @@ sub{bottom:-.24em}
         <h1>Axiom</h1>
       </div>
     </div>
-    <div style="display:flex;gap:8px;align-items:center">
-      <button class="secondary small" id="historyBtn" title="View past quiz attempts">History</button>
-      <button class="info small" id="copyPromptBtn" title="Copy universal AI prompt to generate MCQ JSON">Copy Prompt</button>
-    </div>
+    <button class="info small" id="copyPromptBtn" title="Copy universal AI prompt to generate MCQ JSON">Copy Prompt</button>
   </header>
 
   <div id="resumeBanner" class="resume-banner hidden">
@@ -289,7 +286,8 @@ sub{bottom:-.24em}
 
       <div id="savedList" style="margin-top:12px"></div>
 
-      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;align-items:center">
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <button class="secondary small" id="historyBtn" title="View past quiz attempts">History</button>
         <button class="info small" id="openEditorBtn">+ Create / Import Quiz</button>
       </div>
     </div>
