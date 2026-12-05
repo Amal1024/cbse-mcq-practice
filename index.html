@@ -313,12 +313,12 @@ sub{bottom:-.24em}
     <div id="historyPane" class="card hidden">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
         <strong style="font-size:15px">Attempt History (<span id="historyCount">0</span>)</strong>
-        <div style="display:flex;gap:8px">
-          <button class="danger small" id="clearHistoryBtn">Clear</button>
-          <button class="secondary small" id="backFromHistoryBtn">← Back to Quizzes</button>
-        </div>
+        <button class="secondary small" id="backFromHistoryBtn">← Back to Quizzes</button>
       </div>
       <div id="historyList"></div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:flex-end">
+        <button class="danger small" id="clearHistoryBtn">Clear History</button>
+      </div>
     </div>
 
     <!-- EDITOR / IMPORT -->
