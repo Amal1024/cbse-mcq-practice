@@ -1653,6 +1653,26 @@ function renderReview() {
   wrap.innerHTML = "";
   let shown = 0;
 
+  let wrongCnt = 0, unattCnt = 0, bmCnt = 0;
+  questions.forEach((q, i) => {
+    const a = answers[i];
+    if (a === null) unattCnt++;
+    else if (a !== q.answer) wrongCnt++;
+    if (bookmarks.has(i)) bmCnt++;
+  });
+
+  const btnCfg = [
+    ["revAllBtn", "all", `All (${questions.length})`],
+    ["revWrongBtn", "wrong", `Wrong (${wrongCnt})`],
+    ["revUnattendedBtn", "unattended", `Unattended (${unattCnt})`],
+    ["revBmBtn", "bm", `Bookmarked (${bmCnt})`]
+  ];
+  btnCfg.forEach(([id, key, label]) => {
+    const btn = $(id);
+    btn.textContent = label;
+    btn.className = `${reviewFilter === key ? "info" : "secondary"} small`;
+  });
+
   questions.forEach((q, i) => {
     const a = answers[i];
     const ok = a === q.answer;
@@ -1908,9 +1928,9 @@ $("homeBtn").onclick = () => {
   renderSavedList();
 };
 $("revAllBtn").onclick = () => { reviewFilter = "all"; renderReview(); };
-$("revWrongBtn").onclick = () => { reviewFilter = "wrong"; renderReview(); };
-$("revUnattendedBtn").onclick = () => { reviewFilter = "unattended"; renderReview(); };
-$("revBmBtn").onclick = () => { reviewFilter = "bm"; renderReview(); };
+$("revWrongBtn").onclick = () => { reviewFilter = reviewFilter === "wrong" ? "all" : "wrong"; renderReview(); };
+$("revUnattendedBtn").onclick = () => { reviewFilter = reviewFilter === "unattended" ? "all" : "unattended"; renderReview(); };
+$("revBmBtn").onclick = () => { reviewFilter = reviewFilter === "bm" ? "all" : "bm"; renderReview(); };
 
 $("navOpenBtn").onclick = openNavigator;
 $("navCloseBtn").onclick = () => $("navModal").classList.add("hidden");
