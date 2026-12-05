@@ -315,11 +315,11 @@ sub{bottom:-.24em}
           <div class="setting-row">
             <div class="setting-info">
               <span class="setting-name">Timer</span>
-              <span class="setting-desc">Countdown in seconds (min 10s)</span>
+              <span class="setting-desc">Per-question countdown in seconds (min 10s)</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px">
-              <input type="number" id="optTimer" min="10" max="10800" step="10" value="300" disabled style="width:66px;padding:5px 6px;text-align:center;font-size:13px">
-              <span style="font-size:11.5px;color:var(--muted)">s</span>
+              <input type="number" id="optTimer" min="10" max="3600" step="5" value="30" disabled style="width:66px;padding:5px 6px;text-align:center;font-size:13px">
+              <span style="font-size:11.5px;color:var(--muted)">s/Q</span>
               <label class="sw"><input type="checkbox" id="optTimerOn"><span class="sw-track"></span></label>
             </div>
           </div>
@@ -583,6 +583,7 @@ let autoNext = false;
 let selectedNegMark = 0;
 let negMark = 0;
 let autoNextTimer = null;
+let perQuestionSeconds = 0;
 let timerSecondsLeft = 0;
 let timerInterval = null;
 let startedAt = 0;
@@ -1410,7 +1411,8 @@ function startQuiz(rawQuestions, title, category = "", savedId = null, initialBo
     examMode = !!restored.examMode;
     autoNext = !!restored.autoNext;
     negMark = Number(restored.negMark) || 0;
-    timerSecondsLeft = restored.timerSecondsLeft || 0;
+    perQuestionSeconds = Number(restored.perQuestionSeconds) || 0;
+    timerSecondsLeft = restored.timerSecondsLeft || perQuestionSeconds;
     startedAt = restored.startedAt || Date.now();
     streak = 0;
   } else {
@@ -1423,7 +1425,8 @@ function startQuiz(rawQuestions, title, category = "", savedId = null, initialBo
     examMode = $("optExam").checked;
     autoNext = $("optAutoNext").checked;
     negMark = selectedNegMark;
-    timerSecondsLeft = $("optTimerOn").checked ? getTimerSeconds() : 0;
+    perQuestionSeconds = $("optTimerOn").checked ? getTimerSeconds() : 0;
+    timerSecondsLeft = perQuestionSeconds;
     startedAt = Date.now();
     streak = 0;
   }
@@ -1434,15 +1437,13 @@ function startQuiz(rawQuestions, title, category = "", savedId = null, initialBo
   $("resumeBanner").classList.add("hidden");
   pushNavState("quiz");
 
-  if (timerSecondsLeft > 0) startTimer();
-  else $("timerBadge").classList.add("hidden");
-
   renderQuestion();
   saveActiveSession();
   setTimeout(() => precacheQuizImages(questions), 2500);
 }
 
 function startTimer() {
+  stopTimer();
   updateTimerBadge();
   $("timerBadge").classList.remove("hidden");
   timerInterval = setInterval(() => {
@@ -1450,8 +1451,14 @@ function startTimer() {
     updateTimerBadge();
     if (timerSecondsLeft <= 0) {
       stopTimer();
-      alert("Time's up! Submitting quiz.");
-      finishQuiz();
+      showToast("Time's up!");
+      if (current < questions.length - 1) {
+        current++;
+        renderQuestion();
+        saveActiveSession();
+      } else {
+        finishQuiz();
+      }
     }
   }, 1000);
 }
@@ -1474,7 +1481,7 @@ function saveActiveSession() {
     activeQuizId, quizTitle, quizCategory,
     questions, order, current, answers,
     bookmarks: [...bookmarks], examMode,
-    autoNext, negMark,
+    autoNext, negMark, perQuestionSeconds,
     timerSecondsLeft, startedAt
   };
   try {
@@ -1616,6 +1623,18 @@ function renderQuestion() {
   $("prevBtn").disabled = current === 0;
   $("nextBtn").textContent = current === questions.length - 1 ? "Finish" : "Next";
   $("nextBtn").disabled = !examMode && !isAnswered;
+  if (perQuestionSeconds > 0) {
+    if (!examMode && isAnswered) {
+      stopTimer();
+      $("timerBadge").classList.add("hidden");
+    } else {
+      timerSecondsLeft = perQuestionSeconds;
+      startTimer();
+    }
+  } else {
+    stopTimer();
+    $("timerBadge").classList.add("hidden");
+  }
   prefetchAhead(current);
 }
 
@@ -1913,7 +1932,7 @@ function updateSettingsSummary() {
   if ($("optAutoNext").checked) parts.push("Auto-Next");
   if ($("optTimerOn").checked) {
     const secs = getTimerSeconds();
-    parts.push(`${secs}s`);
+    parts.push(`${secs}s/Q`);
   }
   if (selectedNegMark > 0) parts.push(`-${selectedNegMark}`);
   $("settingsSummary").textContent = parts.length ? parts.join(" · ") : "Standard";
