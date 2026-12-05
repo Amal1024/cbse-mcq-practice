@@ -1354,7 +1354,9 @@ $("startNowBtn").onclick = () => {
   }
 };
 
-$("saveQuizBtn").onclick = () => saveFromEditor();
+$("saveQuizBtn").onclick = () => {
+  if (saveFromEditor()) switchTab("saved");
+};
 
 $("bookmarkBtn").onclick = () => {
   const qIdx = order[current];
