@@ -131,6 +131,7 @@ pre{background:#09101d;border:1px solid var(--border);border-radius:10px;padding
 sub,sup{font-size:74%;line-height:0;position:relative;vertical-align:baseline}
 sup{top:-.44em}
 sub{bottom:-.24em}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#132a3e;color:#e2f8f1;border:1px solid var(--accent);padding:10px 16px;border-radius:12px;font-size:13px;font-weight:700;box-shadow:0 10px 25px rgba(0,0,0,.45);z-index:200;transition:opacity .2s}
 </style>
 </head>
 <body>
@@ -206,11 +207,8 @@ sub{bottom:-.24em}
       <div id="savedList" style="margin-top:12px"></div>
 
       <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <span style="font-size:11.5px;color:var(--muted)">Saved locally in your browser cache · No server</span>
-        <div style="display:flex;gap:8px">
-          <button class="secondary small" id="resetDefaultsBtn" title="Restore default Class 12 CBSE quizzes">Reset Defaults</button>
-          <button class="info small" id="openEditorBtn">+ Create / Import Quiz</button>
-        </div>
+        <span style="font-size:11.5px;color:var(--muted)">Stored locally on this device only · No server</span>
+        <button class="info small" id="openEditorBtn">+ Create / Import Quiz</button>
       </div>
     </div>
 
@@ -706,7 +704,19 @@ function renderSavedList() {
   const list = $("savedList");
   list.innerHTML = "";
   if (!filtered.length) {
-    list.innerHTML = `<div class="empty">${savedQuizzes.length ? "No quizzes match your filter." : "No saved quizzes yet. Switch to <b>Create / Import</b> to add one!"}</div>`;
+    if (savedQuizzes.length) {
+      list.innerHTML = `<div class="empty">No quizzes match your filter.</div>`;
+    } else {
+      const emp = document.createElement("div");
+      emp.className = "empty";
+      emp.innerHTML = `<div style="margin-bottom:10px">No saved quizzes on this device yet.<br>Create an MCQ template or import a JSON file to get started.</div>`;
+      const cta = document.createElement("button");
+      cta.className = "primary small";
+      cta.textContent = "+ Create / Import Quiz";
+      cta.onclick = () => switchTab("editor");
+      emp.appendChild(cta);
+      list.appendChild(emp);
+    }
     return;
   }
 
@@ -772,8 +782,16 @@ function renderSavedList() {
 
     const exportBtn = document.createElement("button");
     exportBtn.className = "secondary small";
-    exportBtn.textContent = "Export";
+    exportBtn.textContent = "Copy JSON";
     exportBtn.onclick = () => exportQuizJson(toSavedFormat(qz.title, qz.category, normalize(qz)), qz.title);
+
+    const dlBtn = document.createElement("button");
+    dlBtn.className = "secondary small";
+    dlBtn.textContent = "Download";
+    dlBtn.onclick = () => {
+      downloadFallback(JSON.stringify(toSavedFormat(qz.title, qz.category, normalize(qz)), null, 2), qz.title);
+      showToast(`Downloaded "${qz.title}.json"`);
+    };
 
     const delBtn = document.createElement("button");
     delBtn.className = "danger small";
@@ -783,22 +801,42 @@ function renderSavedList() {
       savedQuizzes = savedQuizzes.filter(x => x.id !== qz.id);
       persistSavedQuizzes();
       renderSavedList();
+      showToast("Quiz deleted from this device");
     };
 
-    actions.append(editBtn, exportBtn, delBtn);
+    actions.append(editBtn, exportBtn, dlBtn, delBtn);
     item.append(head, meta, actions);
     list.appendChild(item);
   });
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  let t = $("toast");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "toast";
+    t.className = "toast";
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add("hidden"), 2200);
 }
 
 function exportQuizJson(obj, name) {
   const jsonStr = JSON.stringify(obj, null, 2);
   if (navigator.clipboard && navigator.clipboard.writeText) {
     navigator.clipboard.writeText(jsonStr).then(() => {
-      alert(`"${name}" JSON copied to clipboard!`);
-    }).catch(() => downloadFallback(jsonStr, name));
+      showToast(`"${name}" JSON copied to clipboard!`);
+    }).catch(() => {
+      downloadFallback(jsonStr, name);
+      showToast(`Downloaded "${name}.json"`);
+    });
   } else {
     downloadFallback(jsonStr, name);
+    showToast(`Downloaded "${name}.json"`);
   }
 }
 
@@ -1425,74 +1463,34 @@ window.__handleAndroidBack = () => {
 };
 
 window.addEventListener("keydown", e => {
-  if (e.key === "Escape") window.__handleAndroidBack();
+  if (e.key === "Escape") { window.__handleAndroidBack(); return; }
+  if ($("quizScreen").classList.contains("hidden")) return;
+  if (!$("lightboxModal").classList.contains("hidden") || !$("navModal").classList.contains("hidden") || !$("helpModal").classList.contains("hidden")) return;
+  const k = e.key.toLowerCase();
+  const idxMap = { "1": 0, "2": 1, "3": 2, "4": 3, "a": 0, "b": 1, "c": 2, "d": 3 };
+  if (k in idxMap) {
+    const btns = $("options").querySelectorAll(".option");
+    if (btns[idxMap[k]] && !btns[idxMap[k]].disabled) btns[idxMap[k]].click();
+  } else if ((e.key === "ArrowRight" || e.key === "Enter") && !$("nextBtn").disabled) {
+    $("nextBtn").click();
+  } else if (e.key === "ArrowLeft" && !$("prevBtn").disabled) {
+    $("prevBtn").click();
+  }
 });
 
-async function seedDefaultBanks(force = false) {
-  const SEED_KEY = "mcq_seed_version";
-  const SEED_VER = "cbse_12_v1";
-  if (!force && localStorage.getItem(SEED_KEY) === SEED_VER && savedQuizzes.length) return;
-
-  const files = ["chemistry.json", "physics.json", "cs083.json"];
-  const loaded = [];
-  let cache = null;
-  try {
-    if ("caches" in window) cache = await caches.open("mcq-practice-cache-v1");
-  } catch {}
-
-  for (let idx = 0; idx < files.length; idx++) {
-    const fname = files[idx];
-    const url = "./data/" + fname;
-    try {
-      let res = null;
-      if (cache) res = await cache.match(url);
-      if (!res) {
-        res = await fetch(url);
-        if (res.ok && cache) {
-          try { await cache.put(url, res.clone()); } catch {}
-        }
-      }
-      if (!res || !res.ok) continue;
-      const data = await res.json();
-      const now = Date.now() + idx;
-      loaded.push({
-        id: "cbse12_" + fname.replace(".json", ""),
-        title: data.title,
-        category: data.category || "",
-        createdAt: now,
-        updatedAt: now,
-        bestPct: null,
-        bookmarks: [],
-        questions: data.questions
-      });
-    } catch {}
-  }
-
-  if (loaded.length) {
-    if (force) {
-      localStorage.removeItem(SESSION_KEY);
-      savedQuizzes = loaded;
-    } else {
-      const existingIds = new Set(savedQuizzes.map(q => q.id));
-      loaded.forEach(q => { if (!existingIds.has(q.id)) savedQuizzes.push(q); });
-    }
-    persistSavedQuizzes();
-    localStorage.setItem(SEED_KEY, SEED_VER);
-    renderSavedList();
-  }
+// Clean up any previously auto-seeded banks from earlier version once, keeping user's own quizzes
+if (localStorage.getItem("mcq_web_clean_v2") !== "1") {
+  savedQuizzes = savedQuizzes.filter(q => !String(q.id || "").startsWith("cbse12_"));
+  persistSavedQuizzes();
+  localStorage.removeItem("mcq_seed_version");
+  localStorage.setItem("mcq_web_clean_v2", "1");
 }
 
-$("resetDefaultsBtn").onclick = () => {
-  if (!confirm("Reset your local quiz library to the default Class 12 CBSE quizzes? Any custom quizzes you created will be replaced.")) return;
-  seedDefaultBanks(true);
-};
-
-$("quizTitleInput").value = sampleQuiz.title;
-$("quizCatInput").value = sampleQuiz.category;
-$("jsonInput").value = JSON.stringify(sampleQuiz, null, 2);
+$("quizTitleInput").value = "";
+$("quizCatInput").value = "";
+$("jsonInput").value = "";
 renderSavedList();
 checkResumeSession();
-seedDefaultBanks(false);
 </script>
 </body>
 </html>

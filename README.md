@@ -1,5 +1,7 @@
-# CBSE Class 12 MCQ Practice (Web)
+# MCQ Practice (Web)
 
-A fast, static, client-side MCQ practice web app with 600 preloaded Class 12 CBSE questions (Chemistry, Physics, Computer Science 083) and support for custom JSON quizzes, image URLs, Exam Mode, timers, bookmarks, and chemical/physics equation rendering.
+A static, privacy-first MCQ practice web app hosted on Vercel.
 
-All quizzes, bookmarks, scores, and in-progress sessions are stored locally in your browser's `localStorage` and Cache API — no server or database required.
+- **Zero preloaded quizzes**: Starts clean on first visit.
+- **100% device-local storage**: Every quiz you create, import, bookmark, or resume is stored only in your browser's `localStorage` on your device — never sent to any server.
+- **Full features**: Visual Question + Image URL builder, JSON import/export/download, Exam Mode, Countdown Timer, keyboard shortcuts (`1–4` / `A–D`, `←`/`→`, `Esc`), and automatic chemistry/physics equation formatting.
